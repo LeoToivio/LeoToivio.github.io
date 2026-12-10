@@ -10,6 +10,10 @@
 
 h2 .studio-location { font-size: 0.6em; font-weight: 400; opacity: 0.58; margin-left: 0.35em; white-space: nowrap; }
 
+.note { font-size: 1em; font-weight: 400; opacity: 0.58; }
+
+.cv-muted { opacity: 0.58; }
+
 @media (max-width: 600px) { h2 .studio-location { display: block; margin: 0.15em 0 0; } }
 
 .stretch { width: 100%; display: inline-block; font-size: 0; line-height: 0; }

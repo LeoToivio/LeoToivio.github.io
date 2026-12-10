@@ -3,10 +3,10 @@
 	"file": "main.css",
 	"sources": [
 		"main.scss",
-		"../../usr/gem/gems/minima-2.5.2/_sass/minima.scss",
-		"../../usr/gem/gems/minima-2.5.2/_sass/minima/_base.scss",
-		"../../usr/gem/gems/minima-2.5.2/_sass/minima/_layout.scss",
-		"../../usr/gem/gems/minima-2.5.2/_sass/minima/_syntax-highlighting.scss"
+		"../../../home/leo/.local/share/portfolio-web/bundle/ruby/3.3.0/gems/minima-2.5.2/_sass/minima.scss",
+		"../../../home/leo/.local/share/portfolio-web/bundle/ruby/3.3.0/gems/minima-2.5.2/_sass/minima/_base.scss",
+		"../../../home/leo/.local/share/portfolio-web/bundle/ruby/3.3.0/gems/minima-2.5.2/_sass/minima/_layout.scss",
+		"../../../home/leo/.local/share/portfolio-web/bundle/ruby/3.3.0/gems/minima-2.5.2/_sass/minima/_syntax-highlighting.scss"
 	],
 	"sourcesContent": [
 		"@import \"minima\";\n",
