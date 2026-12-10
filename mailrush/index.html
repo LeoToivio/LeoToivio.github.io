@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1d1a26">
+<title>Mail Rush</title>
+<!-- link previews (messages, social posts); the image needs the live address -->
+<meta name="description" content="A little swipe-to-sort game: swipe each letter to its mailbox as it reaches the sort zone. Made by Leo Toivio in one evening.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mail Rush">
+<meta property="og:description" content="Swipe each letter to its mailbox as it reaches the sort zone. A little game made by Leo Toivio in one evening.">
+<meta property="og:url" content="https://leo.toivio.se/mailrush/">
+<meta property="og:image" content="https://leo.toivio.se/mailrush/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Mail Rush: letters, parcels and a message in a bottle falling toward a blue and a red mailbox">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#1d1a26;display:grid;place-items:center;font-family:Fredoka,system-ui,sans-serif;color:#2b2233;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.phone{position:relative;width:min(390px,100vw);height:min(844px,100dvh);border-radius:38px;overflow:hidden;touch-action:none;
+  box-shadow:0 0 0 10px #0d0b12,0 30px 80px rgba(0,0,0,.6);background:#f1e2c4}
+@media(max-width:500px),(max-height:700px){.phone{border-radius:0;box-shadow:none;width:100vw;height:100dvh}}
+.phone.shake{animation:shake .35s}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* Score, combo and stamps sit at the bottom, near the sort zone, where the player is already looking */
+.hud{position:absolute;left:0;right:0;bottom:0;padding:0 16px 16px;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+.score{background:#fffaf0;border-radius:16px;padding:6px 14px 8px;box-shadow:0 3px 0 #c9a97a;min-width:96px}
+.score small{display:block;font-size:12px;font-weight:600;color:#9a7b55;line-height:1}
+.score b{font-size:26px;line-height:1.05;font-weight:700;font-variant-numeric:tabular-nums}
+.combo{margin-bottom:8px;background:#ff7a3d;color:#fff;border-radius:999px;padding:6px 14px;font-weight:700;font-size:18px;
+  box-shadow:0 3px 0 #c4521f;transform:rotate(-4deg);transition:opacity .2s,transform .2s;display:inline-block}
+.combo.off{opacity:0;transform:rotate(-4deg) scale(.6)}
+.combo.bump{animation:bump .18s}
+@keyframes bump{50%{transform:rotate(-4deg) scale(1.2)}}
+.combo span{font-size:13px;opacity:.9;margin-right:4px}
+.lives{display:flex;gap:6px;background:#fffaf0;border-radius:16px;padding:8px 10px;box-shadow:0 3px 0 #c9a97a}
+.stamp{width:26px;height:30px;background:#e5484d;border:3px dotted #fffaf0;outline:2px solid #e5484d;position:relative;margin:2px;transition:background .3s,outline-color .3s}
+.stamp::after{content:"♥";position:absolute;inset:0;display:grid;place-items:center;color:#fffaf0;font-size:14px}
+.stamp.lost{background:#cbbca6;outline-color:#cbbca6}
+.pop{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:28px;color:#fff;-webkit-text-stroke:6px var(--c);
+  paint-order:stroke fill;text-shadow:0 4px 0 rgba(0,0,0,.25);white-space:nowrap;pointer-events:none;animation:pop .85s ease-out forwards;text-align:center;line-height:1}
+.pop small{display:block;font-size:15px;-webkit-text-stroke:4px var(--c);margin-top:2px}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.4) rotate(-8deg);opacity:0}15%{transform:translate(-50%,-50%) scale(1.15) rotate(-8deg);opacity:1}
+  30%{transform:translate(-50%,-50%) scale(1) rotate(-8deg)}100%{transform:translate(-50%,-110%) scale(1) rotate(-8deg);opacity:0}}
+.hint{position:absolute;left:0;right:0;bottom:86px;text-align:center;font-weight:600;font-size:14px;color:#fff;transition:opacity .6s;pointer-events:none}
+.hint span{background:#0006;border-radius:999px;padding:6px 14px}
+.hint.off{opacity:0}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(29,26,38,.55);padding:24px;transition:opacity .3s}
+.overlay.off{opacity:0;pointer-events:none}
+.card{background:#fffaf0;border-radius:24px;padding:24px 22px;width:100%;max-width:320px;text-align:center;box-shadow:0 6px 0 #c9a97a,0 20px 50px rgba(0,0,0,.35)}
+.card h1{font-size:40px;line-height:1;margin-bottom:10px;font-weight:700}
+.card p{font-size:16px;line-height:1.4;color:#5a4a3a;margin-bottom:14px}
+.small{font-size:14px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;align-items:center;margin:0 auto 18px;text-align:left;font-size:14px;font-weight:600;max-width:260px}
+.legend em{font-style:normal;color:#9a7b55;font-size:13px}
+.chip{display:flex;align-items:center;gap:6px}
+.chip i{width:18px;height:18px;border-radius:5px;flex:none}
+.big{font-size:44px;font-weight:700;line-height:1}
+.best{font-size:14px;color:#9a7b55;margin:4px 0 16px}
+button{font:inherit;font-weight:700;font-size:20px;border:0;border-radius:999px;background:#ff7a3d;color:#fff;padding:12px 30px;min-height:48px;
+  box-shadow:0 4px 0 #c4521f;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #c4521f}
+button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
+
+.credit{position:absolute;left:12px;top:12px;margin:0;max-width:calc(100% - 110px);font-size:22px;line-height:1.2;font-weight:600;color:#fff;opacity:.85;text-shadow:0 1px 2px #0006;pointer-events:none}
+.gear{position:absolute;right:10px;top:12px;font-size:13px;min-height:36px;padding:6px 12px;background:#0006;box-shadow:none;font-weight:600;z-index:2}
+.gear:active{transform:none;box-shadow:none}
+.debug{z-index:3}
+.dbg{text-align:left;padding:20px}
+.dbg h2{font-size:26px;line-height:1;margin-bottom:6px}
+.dbg .sub{font-size:13px;color:#9a7b55;font-weight:600;margin:12px 0 2px}
+.dbg label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer;border-bottom:1px solid #eadcc4}
+.dbg label em{font-style:normal;font-weight:500;color:#9a7b55;font-size:13px;margin-left:auto}
+.dbg label i{width:18px;height:18px;border-radius:5px;flex:none}
+.dbg input{width:22px;height:22px;accent-color:#ff7a3d;flex:none}
+.dbg .warn{font-size:14px;color:#c4521f;margin:8px 0 0}
+.dbg button{margin-top:16px;width:100%}
+.dbg button.reset{margin-top:10px;background:none;box-shadow:none;color:#c4521f;border:2px solid #e8c9b5;font-size:15px;min-height:40px}
+:root{--hand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 0 42 42'%3E%3Cg transform='rotate%28-18 14 3%29'%3E%3Cpath d='M11 21V6a3 3 0 0 1 6 0V16a2.6 2.6 0 0 1 5.2 0V17a2.6 2.6 0 0 1 5.2 0V28q0 7-7 7h-5q-4 0-6.5-3.5L4.6 23.4a2.4 2.4 0 0 1 4-2.6L11 23.5Z' transform='translate%280 2.2%29' fill='%23d8c7ad' stroke='%23d8c7ad' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M11 21V6a3 3 0 0 1 6 0V16a2.6 2.6 0 0 1 5.2 0V17a2.6 2.6 0 0 1 5.2 0V28q0 7-7 7h-5q-4 0-6.5-3.5L4.6 23.4a2.4 2.4 0 0 1 4-2.6L11 23.5Z' fill='%23fffaf0' stroke='%233a2a1c' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M17 16.5v3.5M22.2 17.5v3' fill='none' stroke='%233a2a1c' stroke-width='1.8' stroke-linecap='round'/%3E%3Crect x='10.5' y='32.5' width='17' height='7' rx='3' fill='%23ff7a3d' stroke='%233a2a1c' stroke-width='2.2'/%3E%3Cpath d='M13 34.5h12' stroke='%23fff' stroke-opacity='.45' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E")} /* a pointing hand; the fingertip is the touch point */
+@keyframes hd{0%,15%{transform:scale(.3);opacity:0}30%{opacity:1}75%{transform:scale(1);opacity:1}100%{transform:scale(1.15);opacity:0}}
+@keyframes hp{0%,100%{transform:scale(1)}15%,75%{transform:scale(.75)}}
+/* guided moment: a big finger over the object, acting out the gesture */
+.gest{position:absolute;width:58px;height:58px;margin:-4px 0 0 -22px;background:var(--hand) no-repeat center/contain;filter:drop-shadow(0 6px 6px #0004);transform-origin:38% 7%;pointer-events:none;z-index:3}
+.gest.off{display:none}
+.gest.nudge{filter:drop-shadow(0 0 3px #e5484d) drop-shadow(0 0 6px #e5484d)}
+.gest[data-g=left]{animation:gl 1s infinite} .gest[data-g=right]{animation:gr 1s infinite}
+.gest[data-g=up]{animation:gu 1s infinite} .gest[data-g=down]{animation:gd 1s infinite}
+.gest[data-g=tap]{animation:gt 1s infinite}
+.gest[data-g=hold]{animation:hp 1.3s infinite}
+.gest[data-g=hold]::after{content:'';position:absolute;left:-5px;top:-23px;width:54px;height:54px;border-radius:50%;border:4px solid #ff7a3d;box-sizing:border-box;animation:hd 1.3s infinite}
+.gest[data-g=none]::after{content:'';position:absolute;left:6px;top:26px;width:46px;height:5px;border-radius:3px;background:#e5484d;transform:rotate(-45deg)}
+@keyframes gl{0%{transform:translateX(30px);opacity:0}15%,70%{opacity:1}100%{transform:translateX(-70px);opacity:0}}
+@keyframes gr{0%{transform:translateX(-30px);opacity:0}15%,70%{opacity:1}100%{transform:translateX(70px);opacity:0}}
+@keyframes gu{0%{transform:translateY(30px);opacity:0}15%,70%{opacity:1}100%{transform:translateY(-60px);opacity:0}}
+@keyframes gd{0%{transform:translateY(-30px);opacity:0}15%,70%{opacity:1}100%{transform:translateY(60px);opacity:0}}
+@keyframes gt{0%,100%{transform:scale(1)}25%{transform:scale(.7)}50%{transform:scale(1)}}
+#snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div>
+      <div class="combo off" id="combo"><span>Combo</span>×1</div>
+      <div class="score"><small>Score</small><b id="score">0</b></div>
+    </div>
+    <div class="lives" id="lives"><div class="stamp"></div><div class="stamp"></div><div class="stamp"></div></div>
+  </div>
+  <button class="gear" id="gear" aria-label="Debug options">Debug</button>
+  <p class="credit">A game made by Leo Toivio in one evening<br>10 December 2026</p>
+  <div class="overlay debug off" id="debug">
+    <div class="card dbg">
+      <h2>Debug</h2>
+      <p class="sub">Falling objects</p>
+      <label><input type="checkbox" data-k="letter"><i style="background:linear-gradient(90deg,#e5484d 50%,#3b82f6 50%)"></i>Letters</label>
+      <label><input type="checkbox" data-k="unstamped"><i style="background:#fffaf0;border:2px dashed #b8a68c"></i>Unstamped letters <em>tap, then swipe</em></label>
+      <label><input type="checkbox" data-k="flip"><i style="background:#c8995c;border-top:4px solid #3b82f6"></i>This-side-up boxes <em>swipe up, then swipe</em></label>
+      <label><input type="checkbox" data-k="parcel"><i style="background:#c8995c"></i>Parcels <em>two swipes</em></label>
+      <label><input type="checkbox" data-k="bundle"><i style="background:linear-gradient(90deg,#e5484d 50%,#3b82f6 50%)"></i>Bundles <em>swipe down, then sort</em></label>
+      <label><input type="checkbox" data-k="pair"><i style="background:linear-gradient(180deg,#3b82f6 50%,#e5484d 50%)"></i>Stacked letters <em>2 or 3, top first</em></label>
+      <label><input type="checkbox" data-k="bottle"><i style="background:linear-gradient(0deg,#9fe0c4 0 72%,#b5814b 72%);border-radius:6px 6px 4px 4px;box-shadow:inset 0 -4px 0 4px #9fe0c4,inset 0 -4px 0 9px #e5484d"></i>Message in a bottle <em>hold, then sort</em></label>
+      <label><input type="checkbox" data-k="feather"><i style="background:#f1ebdf;border:1px solid #d8c7ad"></i>Feathers <em>don't sort</em></label>
+      <p class="warn" hidden>Everything is off, so only letters will fall.</p>
+      <p class="sub">Shelved ideas</p>
+      <label><input type="checkbox" data-k="redirect"><i style="background:linear-gradient(135deg,#e5484d 40%,#3b82f6 40%)"></i>Forwarding stickers <em>peel, then sort</em></label>
+      <label><input type="checkbox" data-k="junk"><i style="background:linear-gradient(135deg,#ff3fa4 50%,#b8f03a 50%)"></i>Junk mail <em>swipe down</em></label>
+      <p class="sub">Testing</p>
+      <label><input type="checkbox" data-k="early">Mix all switched-on kinds in from the start</label>
+      <label><input type="checkbox" data-k="godmode">Infinite stamps</label>
+      <button id="dbgClose">Resume</button>
+      <button id="dbgReset" class="reset">Reset save file</button>
+    </div>
+  </div>
+  <div class="gest off" id="gest"></div>
+  <div class="hint off" id="hint"><span>Swipe anywhere ←  →</span></div>
+
+  <div class="overlay" id="title">
+    <div class="card">
+      <h1>Mail Rush</h1>
+      <p>Swipe each letter to its mailbox as it reaches the sort zone.</p>
+      <div class="legend">
+        <span class="chip"><i style="background:#3b82f6"></i>← Blue</span><span class="chip"><i style="background:#e5484d"></i>Red →</span>
+      </div>
+      <button id="start">Start sorting</button>
+    </div>
+  </div>
+  <div class="overlay off" id="over">
+    <div class="card">
+      <p style="margin-bottom:6px">Out of stamps!</p>
+      <div class="big" id="final">0</div>
+      <div class="best" id="best">Best 0</div>
+      <button id="again">Play again</button>
+    </div>
+  </div>
+</div>
+<script>// in test modes (?bot, ?snap, ?debug), show script errors on the page
+if (/[?&](bot|snap|debug)/.test(location.search)) addEventListener('error', e => { const p = document.createElement('pre'); p.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#c00;font:12px monospace;white-space:pre-wrap;padding:6px'; p.textContent = e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno; document.body.append(p) });</script>
+<script type="module" src="game.js?v=2c63ccb"></script>
+</body>
+</html>
