@@ -72,7 +72,11 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
 .gear:active{transform:none;box-shadow:none}
 .debug{z-index:3}
 .dbg{text-align:left;padding:20px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y} /* scrolls when it doesn't fit */
-.dbg h2{font-size:26px;line-height:1;margin-bottom:6px}
+.dbg h2{font-size:26px;line-height:1;margin:0}
+.dbgHead{position:sticky;top:-20px;z-index:1;display:flex;align-items:center;justify-content:space-between;background:#fffaf0;margin:-20px -20px 0;padding:20px 14px 6px 20px} /* stays in view while the panel scrolls */
+.dbg .dbgHead button.x{margin:0;width:40px;height:40px;min-height:0;padding:0;display:grid;place-items:center;font-size:28px;line-height:1;font-weight:600;
+  background:none;color:#6b5040;box-shadow:none;border-radius:50%}
+.dbg .dbgHead button.x:active{transform:none;background:#f1e6d2}
 .dbg .sub{font-size:13px;color:#9a7b55;font-weight:600;margin:12px 0 2px}
 .dbg label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer;border-bottom:1px solid #eadcc4}
 .dbg label em{font-style:normal;font-weight:500;color:#9a7b55;font-size:13px;margin-left:auto}
@@ -80,7 +84,7 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
 .dbg input{width:22px;height:22px;accent-color:#ff7a3d;flex:none}
 .dbg .warn{font-size:14px;color:#c4521f;margin:8px 0 0}
 .dbg button{margin-top:16px;width:100%}
-.dbg button.reset{margin-top:10px;background:none;box-shadow:none;color:#c4521f;border:2px solid #e8c9b5;font-size:15px;min-height:40px}
+.dbg button.reset{margin-top:16px;background:none;box-shadow:none;color:#c4521f;border:2px solid #e8c9b5;font-size:15px;min-height:40px}
 :root{--hand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 0 42 42'%3E%3Cg transform='rotate%28-18 14 3%29'%3E%3Cpath d='M11 21V6a3 3 0 0 1 6 0V16a2.6 2.6 0 0 1 5.2 0V17a2.6 2.6 0 0 1 5.2 0V28q0 7-7 7h-5q-4 0-6.5-3.5L4.6 23.4a2.4 2.4 0 0 1 4-2.6L11 23.5Z' transform='translate%280 2.2%29' fill='%23d8c7ad' stroke='%23d8c7ad' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M11 21V6a3 3 0 0 1 6 0V16a2.6 2.6 0 0 1 5.2 0V17a2.6 2.6 0 0 1 5.2 0V28q0 7-7 7h-5q-4 0-6.5-3.5L4.6 23.4a2.4 2.4 0 0 1 4-2.6L11 23.5Z' fill='%23fffaf0' stroke='%233a2a1c' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M17 16.5v3.5M22.2 17.5v3' fill='none' stroke='%233a2a1c' stroke-width='1.8' stroke-linecap='round'/%3E%3Crect x='10.5' y='32.5' width='17' height='7' rx='3' fill='%23ff7a3d' stroke='%233a2a1c' stroke-width='2.2'/%3E%3Cpath d='M13 34.5h12' stroke='%23fff' stroke-opacity='.45' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E")} /* a pointing hand; the fingertip is the touch point */
 @keyframes hd{0%,15%{transform:scale(.3);opacity:0}30%{opacity:1}75%{transform:scale(1);opacity:1}100%{transform:scale(1.15);opacity:0}}
 @keyframes hp{0%,100%{transform:scale(1)}15%,75%{transform:scale(.75)}}
@@ -117,7 +121,7 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
 .slides{overflow:hidden;margin:0 -20px;touch-action:none;cursor:grab}
 .track{display:flex;align-items:stretch;transition:transform .3s cubic-bezier(.2,.8,.3,1)}
 .track.drag{transition:none}
-.slide{flex:0 0 100%;padding:0 20px;display:flex;flex-direction:column;justify-content:center;min-height:150px}
+.slide{flex:0 0 100%;min-width:0;padding:0 20px;display:flex;flex-direction:column;justify-content:center;min-height:150px}
 .slide .tag{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#c4521f;font-weight:700;margin-bottom:6px}
 .slide p{font-size:19px;line-height:1.4;margin:0;color:#2b2233}
 .slide figure{margin:0}
@@ -133,6 +137,14 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
 .timeline span{padding-left:2px;font-weight:600;color:#2b2233}
 .timeline li.now::before{content:'☾';background:none;box-shadow:none;width:auto;height:auto;left:46px;font-size:15px;color:#ff7a3d;line-height:1}
 .timeline li.now span{color:#ff7a3d}
+.story .slide button.share{margin-top:16px;align-self:center;width:auto;background:#3b82f6;box-shadow:0 4px 0 #2459b0;font-size:18px;padding:10px 26px;min-height:46px;user-select:text}
+.story .slide button.share:active{box-shadow:0 1px 0 #2459b0}
+.snippet{display:flex;align-items:center;gap:6px;margin:14px 0 0;width:100%;box-sizing:border-box;background:#f1e6d2;border:1px solid #e2d3b8;border-radius:10px;padding:4px 4px 4px 12px}
+.snippet code{flex:1;min-width:0;font:500 14px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#3a2a1c;
+  -webkit-user-select:all;user-select:all;cursor:text;overflow-wrap:anywhere}
+.story .slide .snippet button.copy{width:38px;height:38px;min-height:0;padding:0;margin:0;flex:none;display:grid;place-items:center;
+  background:#fffaf0;color:#6b5040;border:1px solid #e2d3b8;border-radius:8px;box-shadow:none}
+.story .slide .snippet button.copy.done{color:#2f9e5b}
 .dots{display:flex;justify-content:center;gap:6px;margin:14px 0 10px}
 .dots i{width:7px;height:7px;border-radius:50%;background:#e2d3b8;transition:background .2s,transform .2s}
 .dots i.on{background:#ff7a3d;transform:scale(1.3)}
@@ -167,7 +179,7 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
   <p class="credit">A game made by Leo Toivio in one evening<br>10 December 2026</p>
   <div class="overlay debug off" id="debug">
     <div class="card dbg">
-      <h2>Debug</h2>
+      <div class="dbgHead"><h2>Debug</h2><button id="dbgClose" class="x" aria-label="Close">×</button></div>
       <p class="sub">Falling objects</p>
       <label><input type="checkbox" data-k="letter"><i style="background:linear-gradient(90deg,#e5484d 50%,#3b82f6 50%)"></i>Letters</label>
       <label><input type="checkbox" data-k="unstamped"><i style="background:#fffaf0;border:2px dashed #b8a68c"></i>Unstamped letters <em>tap, then swipe</em></label>
@@ -184,7 +196,6 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
       <p class="sub">Testing</p>
       <label><input type="checkbox" data-k="early">Mix all switched-on kinds in from the start</label>
       <label><input type="checkbox" data-k="godmode">Infinite stamps</label>
-      <button id="dbgClose">Resume</button>
       <button id="dbgChapters" class="reset">Unlock all chapters</button>
       <button id="dbgReset" class="reset">Reset save file</button>
     </div>
@@ -236,6 +247,6 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
 </div>
 <script>// in test modes (?bot, ?snap, ?debug), show script errors on the page
 if (/[?&](bot|snap|debug)/.test(location.search)) addEventListener('error', e => { const p = document.createElement('pre'); p.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#c00;font:12px monospace;white-space:pre-wrap;padding:6px'; p.textContent = e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno; document.body.append(p) });</script>
-<script type="module" src="game.js?v=6e39a4e"></script>
+<script type="module" src="game.js?v=054da6c"></script>
 </body>
 </html>

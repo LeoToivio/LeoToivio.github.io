@@ -11,7 +11,7 @@
 // when:   shown small above the title
 // time:   shown on the timeline in the last chapter (defaults to the time in when)
 // slides: each one is { text }, optionally with tag (a small heading, such as 'How it changed'),
-//         img and caption; { timeline: true } draws every chapter's time in a row
+//         img and caption; { timeline: true } draws every chapter's time in a row; share: true adds a share button
 
 const CHANGED = 'How it changed';
 
@@ -154,7 +154,7 @@ export const CHAPTERS = [
       { tag: 'The morning after', text: 'The dev diary was made on my way to Gothenburg, when I should\'ve been sleeping on the train.' },
       { text: 'It\'s incredible how much you can explore and try once you actually get started.' },
       { text: 'Hopefully now my brain can finally move forward from the thought that swiping left and right would make for a cool phone game.' },
-      { text: 'Thanks for playing, and let me know what you think!' },
+      { text: 'Thanks for playing, and let me know what you think! Feel free to share if you enjoyed it!', share: true },
     ],
   },
 ];

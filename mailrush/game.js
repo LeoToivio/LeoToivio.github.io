@@ -1,6 +1,6 @@
-import * as THREE from './vendor/three.module.js?v=6e39a4e';
-import * as CANNON from './vendor/cannon-es.js?v=6e39a4e'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=6e39a4e'; // the dev diary's text
+import * as THREE from './vendor/three.module.js?v=054da6c';
+import * as CANNON from './vendor/cannon-es.js?v=054da6c'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=054da6c'; // the dev diary's text
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
@@ -694,6 +694,16 @@ function chapterSlides(c) {
     const el = document.createElement('div'); el.className = 'slide';
     if (sl.tag) el.append(Object.assign(document.createElement('div'), { className: 'tag', textContent: sl.tag }));
     if (sl.text) el.append(Object.assign(document.createElement('p'), { textContent: sl.text }));
+    if (sl.share) { // shares the address the game is played from, with the address below to copy like a code snippet
+      const b = Object.assign(document.createElement('button'), { className: 'share', textContent: 'Share Link' });
+      b.addEventListener('click', shareGame); el.append(b);
+      const snip = Object.assign(document.createElement('div'), { className: 'snippet' });
+      const code = Object.assign(document.createElement('code'), { textContent: gameUrl() });
+      const copy = Object.assign(document.createElement('button'), { className: 'copy', title: 'Copy link', innerHTML: COPY_ICON });
+      copy.setAttribute('aria-label', 'Copy link');
+      copy.addEventListener('click', () => copyLink(copy, code));
+      snip.append(code, copy); el.append(snip);
+    }
     if (sl.timeline) { // the whole evening at a glance: every chapter's time, a dot in alternating mailbox colours
       const ol = document.createElement('ol'); ol.className = 'timeline';
       CHAPTERS.filter(ch => ch.timeline !== false).forEach((ch, k) => {
@@ -711,6 +721,20 @@ function chapterSlides(c) {
     }
     track.append(el); dots.append(document.createElement('i'));
   }
+}
+const gameUrl = () => location.origin + location.pathname; // wherever it's hosted, without test options
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+async function copyLink(btn, code) {
+  try { await navigator.clipboard.writeText(gameUrl()) }
+  catch { getSelection().selectAllChildren(code); try { document.execCommand('copy') } catch { } } // older browsers: copy the selection
+  btn.innerHTML = CHECK_ICON; btn.classList.add('done');
+  clearTimeout(btn.t); btn.t = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.classList.remove('done') }, 1400);
+}
+async function shareGame(e) {
+  const data = { title: 'Mail Rush', text: 'Swipe, sort, deliver, and the story of how it was made in 8 hours.', url: gameUrl() };
+  if (!navigator.share) { const snip = e.currentTarget.nextElementSibling; return copyLink(snip.querySelector('.copy'), snip.querySelector('code')) } // no share sheet: copy instead
+  try { await navigator.share(data) } catch { } // closing the share sheet is fine
 }
 function showSlide(i) {
   const n = diary.open.slides.length; diary.slide = i = Math.max(0, Math.min(n - 1, i));
@@ -741,7 +765,7 @@ function closeChapter() {
 }
 { // swiping inside the card moves between slides; a tap moves on (the left edge goes back)
   const box = $('dSlides'), track = $('dTrack'); let drag = null;
-  box.addEventListener('pointerdown', e => { if (!diary.open) return; drag = { x: e.clientX, y: e.clientY, dx: 0 }; track.classList.add('drag'); box.setPointerCapture(e.pointerId) });
+  box.addEventListener('pointerdown', e => { if (!diary.open || e.target.closest('button, .snippet')) return; /* buttons and the link inside a slide get their own clicks */ drag = { x: e.clientX, y: e.clientY, dx: 0 }; track.classList.add('drag'); box.setPointerCapture(e.pointerId) });
   box.addEventListener('pointermove', e => {
     if (!drag) return; drag.dx = e.clientX - drag.x;
     const n = diary.open.slides.length, edge = (diary.slide === 0 && drag.dx > 0) || (diary.slide === n - 1 && drag.dx < 0);
