@@ -1,6 +1,7 @@
-import * as THREE from './vendor/three.module.js?v=054da6c';
-import * as CANNON from './vendor/cannon-es.js?v=054da6c'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=054da6c'; // the dev diary's text
+import * as THREE from './vendor/three.module.js?v=c6adf71';
+import * as CANNON from './vendor/cannon-es.js?v=c6adf71'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=c6adf71'; // the dev diary's text
+import { track } from './telemetry.js?v=c6adf71'; // anonymous play stats
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
@@ -521,7 +522,7 @@ function dropNext() {
 }
 function loseLife(reason, side, color) {
   if (tut.state) return; // the tutorial can't cost a stamp
-  stats.lost++;
+  stats.lost++; game.cause = reason.replace('!', '').toLowerCase();
   game.combo = 0; if (!cfg.godmode) game.lives = Math.max(0, game.lives - 1); renderHud();
   pop(reason, '', popAt(side), color);
   phone.classList.remove('shake'); void phone.offsetWidth; phone.classList.add('shake');
@@ -541,6 +542,7 @@ function beginEnding() {
 }
 function endGame() {
   game.state = 'over';
+  track('run-end', { mode: game.mode === 'diary' ? 'story' : 'endless', score: game.score, seconds: Math.round(game.time), cause: game.cause || 'none', chapters: diary.read.size });
   if (game.score > best) { best = game.score; try { localStorage.setItem('mailrush.best', best) } catch { } }
   ui.final.textContent = game.score.toLocaleString('en-US');
   ui.best.textContent = game.score >= best && best > 0 ? 'New best!' : 'Best ' + best.toLocaleString('en-US');
@@ -726,6 +728,7 @@ const gameUrl = () => location.origin + location.pathname; // wherever it's host
 const COPY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>';
 const CHECK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 async function copyLink(btn, code) {
+  track('share', { method: 'copy' });
   try { await navigator.clipboard.writeText(gameUrl()) }
   catch { getSelection().selectAllChildren(code); try { document.execCommand('copy') } catch { } } // older browsers: copy the selection
   btn.innerHTML = CHECK_ICON; btn.classList.add('done');
@@ -734,7 +737,7 @@ async function copyLink(btn, code) {
 async function shareGame(e) {
   const data = { title: 'Mail Rush', text: 'Swipe, sort, deliver, and the story of how it was made in 8 hours.', url: gameUrl() };
   if (!navigator.share) { const snip = e.currentTarget.nextElementSibling; return copyLink(snip.querySelector('.copy'), snip.querySelector('code')) } // no share sheet: copy instead
-  try { await navigator.share(data) } catch { } // closing the share sheet is fine
+  try { await navigator.share(data); track('share', { method: 'share sheet' }) } catch { } // closing the share sheet is fine
 }
 function showSlide(i) {
   const n = diary.open.slides.length; diary.slide = i = Math.max(0, Math.min(n - 1, i));
@@ -753,7 +756,7 @@ function openChapter(c, reread) {
   $('dNext').textContent = reread ? 'Back' : i === 0 ? 'Start sorting' : last ? 'The end. Keep sorting' : 'Keep sorting';
   $('dTrack').classList.add('drag'); showSlide(0); void $('dTrack').offsetWidth; $('dTrack').classList.remove('drag');
   diary.el.querySelector('.card').scrollTop = 0; diary.el.classList.remove('off');
-  if (!reread) { diary.read.add(c.id); try { localStorage.setItem('mailrush.diary', JSON.stringify([...diary.read])) } catch { } }
+  if (!reread) { track('chapter', { id: c.id, n: i + 1 }); diary.read.add(c.id); try { localStorage.setItem('mailrush.diary', JSON.stringify([...diary.read])) } catch { } }
   if (BOT && i + 1 !== +params.get('stay')) setTimeout(closeChapter, 400); // test hook: the bot closes cards, except chapter ?stay=N
   else if (params.has('slide')) showSlide(+params.get('slide') - 1); // test hook: open on slide N
 }
@@ -833,18 +836,18 @@ function tutGate(a, side) { // true lets an input through
   if (tut.state !== 'guide') return false; // before the guided moment inputs do nothing, and cost nothing
   const e = expect(tut.item);
   if (e.a === a && (a !== 'swipe' || e.side === side)) { tut.step++; tut.state = 'settle'; tut.t = 0; return true }
-  tut.gest.classList.remove('nudge'); void tut.gest.offsetWidth; tut.gest.classList.add('nudge'); clearTimeout(tut.nudge); tut.nudge = setTimeout(() => tut.gest.classList.remove('nudge'), 350); // not that: flash the hint
+  tut.wrong++; tut.gest.classList.remove('nudge'); void tut.gest.offsetWidth; tut.gest.classList.add('nudge'); clearTimeout(tut.nudge); tut.nudge = setTimeout(() => tut.gest.classList.remove('nudge'), 350); // not that: flash the hint
   return false;
 }
 const dirOf = s => s.a === 'swipe' ? (s.side < 0 ? 'left' : 'right') : s.a;
 function tutStart(L) {
   // Input is blocked and nothing is shown while the player just watches it come down;
   // the hand appears once it lands on the perfect spot.
-  Object.assign(tut, { item: L, kind: L.kind, state: 'watch', t: 0, step: 0 });
+  Object.assign(tut, { item: L, kind: L.kind, state: 'watch', t: 0, step: 0, wrong: 0 });
   ui.hint.classList.add('off');
 }
 function tutEnd(done) {
-  if (done) { seen[tut.kind] = true; try { localStorage.setItem('mailrush.seen', JSON.stringify(seen)) } catch { } }
+  if (done) { track('tutorial', { kind: tut.kind, wrong: tut.wrong }); seen[tut.kind] = true; try { localStorage.setItem('mailrush.seen', JSON.stringify(seen)) } catch { } }
   Object.assign(tut, { state: null, item: null }); tut.gest.classList.add('off');
 }
 function updateTutorial(rdt) {
@@ -970,6 +973,7 @@ function start(mode = game?.mode || 'diary') { // story mode is the main one
   if (!actx) try { actx = new AudioContext() } catch { }
   actx?.resume?.();
   ui.title.classList.add('off'); ui.over.classList.add('off'); newGame(mode);
+  if (!BOT) track('run-start', { mode: mode === 'diary' ? 'story' : 'endless' });
 }
 $('start').addEventListener('click', () => start('endless')); $('startDiary').addEventListener('click', () => start('diary')); $('again').addEventListener('click', () => start());
 
