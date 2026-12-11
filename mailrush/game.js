@@ -1,7 +1,7 @@
-import * as THREE from './vendor/three.module.js?v=c6adf71';
-import * as CANNON from './vendor/cannon-es.js?v=c6adf71'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=c6adf71'; // the dev diary's text
-import { track } from './telemetry.js?v=c6adf71'; // anonymous play stats
+import * as THREE from './vendor/three.module.js?v=2e37374';
+import * as CANNON from './vendor/cannon-es.js?v=2e37374'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=2e37374'; // the dev diary's text
+import { track, report } from './telemetry.js?v=2e37374'; // anonymous play stats and the crash log
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
@@ -109,11 +109,39 @@ const boxFrontTex = color => canvasTex(256, 256, (g, w, h) => {
 });
 
 // ---------- scene ----------
-const phone = document.getElementById('phone'), canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: SNAP });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
+const phone = document.getElementById('phone');
+let canvas = document.getElementById('c'), renderer;
+// Phones can take the WebGL canvas away (low memory, or the app being in the background; iPhones then show a blank
+// page with a sad-face icon). The game pauses, waits a moment for the browser to give it back, and otherwise
+// swaps in a fresh canvas and renderer: the scene, meshes and textures don't belong to a renderer, so the run goes on.
+const gl = { lost: false, timer: 0, swaps: 0 };
+function makeRenderer() {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: SNAP });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  canvas.addEventListener('webglcontextlost', glLost); canvas.addEventListener('webglcontextrestored', glRestored);
+}
+makeRenderer();
+function glLost(e) {
+  e.preventDefault(); // lets the browser restore it
+  if (gl.lost) return; gl.lost = true;
+  report('webgl-lost', { state: game?.state, mode: game?.mode, seconds: Math.round(game?.time || 0), visible: document.visibilityState, swaps: gl.swaps });
+  clearTimeout(gl.timer); gl.timer = setTimeout(freshCanvas, 1500);
+}
+function glRestored() {
+  if (!gl.lost) return; gl.lost = false; clearTimeout(gl.timer);
+  track('webgl-back', { how: 'browser' }); countdown();
+}
+function freshCanvas() {
+  if (!gl.lost) return;
+  if (document.hidden) { gl.timer = setTimeout(freshCanvas, 1500); return } // not while the app is in the background
+  renderer.setAnimationLoop(null); try { renderer.dispose() } catch { }
+  const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; gl.swaps++;
+  try { makeRenderer() } catch (err) { report('webgl-dead', { message: String(err?.message || err).slice(0, 200) }); $('glDead').classList.remove('off'); return }
+  gl.lost = false; resize(); warmUp(); renderer.setAnimationLoop(frame);
+  track('webgl-back', { how: 'new canvas', swaps: gl.swaps }); countdown();
+}
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#f1e2c4');
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200);
 cam.position.set(0, Math.sin(TILT) * 60 - .4, Math.cos(TILT) * 60); cam.lookAt(0, -.4, 0);
@@ -487,7 +515,7 @@ for (const box of dbg.panel.querySelectorAll('input[data-k]')) {
   });
 }
 dbg.panel.querySelector('.warn').hidden = KINDS.some(k => cfg[k]);
-const paused = () => dbg.open || diary.open || count.left > 0; // the debug panel, the diary cards and the countdown stop the game
+const paused = () => gl.lost || dbg.open || diary.open || count.left > 0; // the debug panel, the diary cards and the countdown stop the game
 // Back to play after an interruption: 3, 2, 1 first.
 const count = { left: 0, el: $('count'), shown: 0 };
 function countdown() { if (game?.state === 'play') { count.left = 1.8; count.shown = 0 } }
@@ -1165,10 +1193,31 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-renderer.setAnimationLoop(now => {
+// Build every shader and upload every texture before play, so nothing new has to be built mid-run (the first sort
+// used to build the confetti's shader; on phones a build mid-game can stutter, and is a suspect when a phone drops the canvas).
+function warmUp() {
+  const mats = new Set(), seen = new Set();
+  const walk = v => { if (!v || typeof v !== 'object' || seen.has(v) || v.isTexture || v.isObject3D) return; seen.add(v); if (v.isMaterial) mats.add(v); else Object.values(v).forEach(walk) };
+  walk([MATS, confettiMat, goldMat, BURST_MAT, BALL_MATS, GLASS, SCROLL_MATS, featherMats, AD_MATS, zone]);
+  // see-through copies too: the bottle's cork and glass fade out as transparent clones; kept, so their shaders stay built
+  warmUp.see ??= [...mats].filter(m => !m.transparent && m.visible).map(m => Object.assign(m.clone(), { transparent: true }));
+  warmUp.see.forEach(m => mats.add(m));
+  const geo = new THREE.PlaneGeometry(.01, .01), group = new THREE.Group();
+  for (const m of mats) { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; group.add(o); if (m.map) renderer.initTexture(m.map) }
+  scene.add(group); try { renderer.compile(scene, cam) } catch { } scene.remove(group); geo.dispose();
+  return mats.size;
+}
+function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+  if (gl.lost) return;
   tickCountdown(dt); update(dt); renderer.render(scene, cam);
-});
+}
+warmUp(); renderer.setAnimationLoop(frame);
+$('glReload').addEventListener('click', () => location.reload());
+if (params.has('lose')) setTimeout(() => { // test hook: drop the WebGL canvas after N seconds; ?lose=N&back also gives it back
+  const ext = renderer.getContext().getExtension('WEBGL_lose_context'); ext.loseContext();
+  if (params.has('back')) setTimeout(() => ext.restoreContext(), 500);
+}, (+params.get('lose') || 5) * 1000);
 
 // title screen: a full rack behind the card
 game = { state: 'title', time: 0, score: 0, combo: 0, lives: 3 };
