@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#1d1a26">
 <title>Mail Rush</title>
 <!-- link previews (messages, social posts); the image needs the live address -->
-<meta name="description" content="A little swipe-to-sort game: swipe each letter to its mailbox as it reaches the sort zone. Made by Leo Toivio in one evening.">
+<meta name="description" content="For years I thought swiping left and right would make a cool phone game. Then I spent an evening finding out. Sort the mail, and read the dev diary on the way.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Mail Rush">
-<meta property="og:description" content="Swipe each letter to its mailbox as it reaches the sort zone. A little game made by Leo Toivio in one evening.">
+<meta property="og:description" content="For years I thought swiping left and right would make a cool phone game. Then I spent an evening finding out. Sort the mail, and read the dev diary on the way.">
 <meta property="og:url" content="https://leo.toivio.se/mailrush/">
 <meta property="og:image" content="https://leo.toivio.se/mailrush/preview.png">
 <meta property="og:image:width" content="1200">
@@ -58,10 +58,8 @@ body{background:#1d1a26;display:grid;place-items:center;font-family:Fredoka,syst
 .card h1{font-size:40px;line-height:1;margin-bottom:10px;font-weight:700}
 .card p{font-size:16px;line-height:1.4;color:#5a4a3a;margin-bottom:14px}
 .small{font-size:14px}
-.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;align-items:center;margin:0 auto 18px;text-align:left;font-size:14px;font-weight:600;max-width:260px}
-.legend em{font-style:normal;color:#9a7b55;font-size:13px}
-.chip{display:flex;align-items:center;gap:6px}
-.chip i{width:18px;height:18px;border-radius:5px;flex:none}
+.legend{display:flex;justify-content:center;align-items:center;gap:12px;margin:0 auto 18px;font-size:30px;font-weight:600;line-height:1;color:#2b2233}
+.legend i{width:22px;height:22px;border-radius:6px;flex:none}
 .big{font-size:44px;font-weight:700;line-height:1}
 .best{font-size:14px;color:#9a7b55;margin:4px 0 16px}
 button{font:inherit;font-weight:700;font-size:20px;border:0;border-radius:999px;background:#ff7a3d;color:#fff;padding:12px 30px;min-height:48px;
@@ -198,9 +196,9 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
   <div class="overlay" id="title">
     <div class="card">
       <h1>Mail Rush</h1>
-      <p>Swipe each letter to its mailbox as it reaches the sort zone.</p>
+      <p>Swipe, sort, deliver, and the story of how it was made in 8 hours.</p>
       <div class="legend">
-        <span class="chip"><i style="background:#3b82f6"></i>← Blue</span><span class="chip"><i style="background:#e5484d"></i>Red →</span>
+        <i style="background:#3b82f6"></i><span aria-label="blue left, red right">↔</span><i style="background:#e5484d"></i>
       </div>
       <div class="modes">
         <button id="startDiary">Story mode<small>(dev diary)</small></button>
@@ -238,6 +236,6 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
 </div>
 <script>// in test modes (?bot, ?snap, ?debug), show script errors on the page
 if (/[?&](bot|snap|debug)/.test(location.search)) addEventListener('error', e => { const p = document.createElement('pre'); p.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#c00;font:12px monospace;white-space:pre-wrap;padding:6px'; p.textContent = e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno; document.body.append(p) });</script>
-<script type="module" src="game.js?v=6da8883"></script>
+<script type="module" src="game.js?v=6e39a4e"></script>
 </body>
 </html>

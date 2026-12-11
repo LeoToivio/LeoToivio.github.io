@@ -1,6 +1,6 @@
-import * as THREE from './vendor/three.module.js?v=6da8883';
-import * as CANNON from './vendor/cannon-es.js?v=6da8883'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=6da8883'; // the dev diary's text
+import * as THREE from './vendor/three.module.js?v=6e39a4e';
+import * as CANNON from './vendor/cannon-es.js?v=6e39a4e'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=6e39a4e'; // the dev diary's text
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
