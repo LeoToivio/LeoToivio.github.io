@@ -73,7 +73,7 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
 .gear{position:absolute;right:10px;top:12px;font-size:13px;min-height:36px;padding:6px 12px;background:#0006;box-shadow:none;font-weight:600;z-index:2}
 .gear:active{transform:none;box-shadow:none}
 .debug{z-index:3}
-.dbg{text-align:left;padding:20px}
+.dbg{text-align:left;padding:20px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y} /* scrolls when it doesn't fit */
 .dbg h2{font-size:26px;line-height:1;margin-bottom:6px}
 .dbg .sub{font-size:13px;color:#9a7b55;font-weight:600;margin:12px 0 2px}
 .dbg label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer;border-bottom:1px solid #eadcc4}
@@ -101,6 +101,57 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
 @keyframes gu{0%{transform:translateY(30px);opacity:0}15%,70%{opacity:1}100%{transform:translateY(-60px);opacity:0}}
 @keyframes gd{0%{transform:translateY(-30px);opacity:0}15%,70%{opacity:1}100%{transform:translateY(60px);opacity:0}}
 @keyframes gt{0%,100%{transform:scale(1)}25%{transform:scale(.7)}50%{transform:scale(1)}}
+/* two modes on the title card */
+.modes{display:flex;flex-direction:column;align-items:center;gap:12px}
+.modes button{width:100%;max-width:240px}
+.modes button small{display:block;font-size:13px;font-weight:600;opacity:.85;line-height:1;margin-top:2px}
+.modes button.alt{font-size:17px;min-height:42px;padding:8px 24px}
+button.alt{background:#3b82f6;box-shadow:0 4px 0 #2459b0}
+button.alt:active{box-shadow:0 1px 0 #2459b0}
+button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding:6px 12px;min-height:40px;margin-top:6px;text-decoration:underline}
+.card p.prog{margin:-6px 0 14px;color:#9a7b55}
+/* dev diary chapter cards, written in Leo's words */
+.story{z-index:4}
+.story .card{text-align:left;max-height:calc(100% - 8px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:20px 20px 18px}
+.story .when{font-size:13px;font-weight:600;color:#9a7b55;margin:0 0 2px}
+.story h2{font-size:28px;line-height:1.05;margin-bottom:12px}
+/* the chapter's slides, swiped through like a post with several pictures */
+.slides{overflow:hidden;margin:0 -20px;touch-action:none;cursor:grab}
+.track{display:flex;align-items:stretch;transition:transform .3s cubic-bezier(.2,.8,.3,1)}
+.track.drag{transition:none}
+.slide{flex:0 0 100%;padding:0 20px;display:flex;flex-direction:column;justify-content:center;min-height:150px}
+.slide .tag{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#c4521f;font-weight:700;margin-bottom:6px}
+.slide p{font-size:19px;line-height:1.4;margin:0;color:#2b2233}
+.slide figure{margin:0}
+.slide p+figure{margin-top:12px}
+.slide p+figure img{max-height:230px}
+.slide img{display:block;max-height:280px;max-width:100%;margin:0 auto;border-radius:12px;box-shadow:0 3px 0 #c9a97a;-webkit-user-drag:none}
+.slide figcaption{font-size:14px;color:#9a7b55;text-align:center;margin-top:8px}
+.timeline{list-style:none;padding:0;margin:2px 0 0;position:relative}
+.timeline::before{content:'';position:absolute;left:52px;top:9px;bottom:9px;border-left:2px dashed #e2d3b8}
+.timeline li{display:flex;align-items:center;gap:20px;font-size:15px;line-height:1.15;padding:2.5px 0;position:relative}
+.timeline li::before{content:'';position:absolute;left:47px;width:12px;height:12px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2.5px #fffaf0}
+.timeline b{width:44px;flex:none;text-align:right;font-size:12px;font-weight:700;color:#9a7b55;font-variant-numeric:tabular-nums}
+.timeline span{padding-left:2px;font-weight:600;color:#2b2233}
+.timeline li.now::before{content:'☾';background:none;box-shadow:none;width:auto;height:auto;left:46px;font-size:15px;color:#ff7a3d;line-height:1}
+.timeline li.now span{color:#ff7a3d}
+.dots{display:flex;justify-content:center;gap:6px;margin:14px 0 10px}
+.dots i{width:7px;height:7px;border-radius:50%;background:#e2d3b8;transition:background .2s,transform .2s}
+.dots i.on{background:#ff7a3d;transform:scale(1.3)}
+.foot{display:grid}
+.foot>*{grid-area:1/1}
+.story .more{align-self:center;text-align:center;font-size:15px;font-weight:600;color:#9a7b55;margin:0;transition:opacity .2s}
+.story button{width:100%;margin-top:0;transition:opacity .2s}
+.foot .gone{opacity:0;pointer-events:none}
+.story .list button{display:flex;justify-content:space-between;align-items:baseline;gap:8px;background:none;box-shadow:none;color:#2b2233;font-size:17px;
+  padding:10px 4px;min-height:44px;border-radius:0;border-bottom:1px solid #eadcc4;margin:0;text-align:left}
+.story .list button small{font-size:12px;color:#9a7b55;font-weight:600;white-space:nowrap}
+.story .list button:disabled{color:#b8a68c;cursor:default}
+/* 3, 2, 1 before play resumes */
+.count{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:96px;font-weight:700;color:#fff;-webkit-text-stroke:10px #ff7a3d;
+  paint-order:stroke fill;text-shadow:0 6px 0 rgba(0,0,0,.25);pointer-events:none;z-index:3;line-height:1}
+.count span{display:block;animation:beat .6s ease-out forwards}
+@keyframes beat{0%{transform:scale(1.6);opacity:0}20%{transform:scale(1);opacity:1}80%{opacity:1}100%{transform:scale(.85);opacity:0}}
 #snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 </style>
 </head>
@@ -136,10 +187,12 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
       <label><input type="checkbox" data-k="early">Mix all switched-on kinds in from the start</label>
       <label><input type="checkbox" data-k="godmode">Infinite stamps</label>
       <button id="dbgClose">Resume</button>
+      <button id="dbgChapters" class="reset">Unlock all chapters</button>
       <button id="dbgReset" class="reset">Reset save file</button>
     </div>
   </div>
   <div class="gest off" id="gest"></div>
+  <div class="count" id="count"></div>
   <div class="hint off" id="hint"><span>Swipe anywhere ←  →</span></div>
 
   <div class="overlay" id="title">
@@ -149,7 +202,27 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
       <div class="legend">
         <span class="chip"><i style="background:#3b82f6"></i>← Blue</span><span class="chip"><i style="background:#e5484d"></i>Red →</span>
       </div>
-      <button id="start">Start sorting</button>
+      <div class="modes">
+        <button id="startDiary">Story mode<small>(dev diary)</small></button>
+        <button id="start" class="alt">Endless</button>
+      </div>
+      <button id="chapters" class="link" hidden>Read the chapters</button>
+    </div>
+  </div>
+  <div class="overlay off story" id="diary">
+    <div class="card">
+      <p class="when" id="dWhen"></p>
+      <h2 id="dTitle"></h2>
+      <div class="slides" id="dSlides"><div class="track" id="dTrack"></div></div>
+      <div class="dots" id="dDots"></div>
+      <div class="foot"><p class="more" id="dMore">Swipe for more →</p><button id="dNext">Keep sorting</button></div>
+    </div>
+  </div>
+  <div class="overlay off story" id="chapList">
+    <div class="card">
+      <h2>Dev diary</h2>
+      <div class="list" id="chapItems"></div>
+      <button id="chapClose">Back</button>
     </div>
   </div>
   <div class="overlay off" id="over">
@@ -157,12 +230,14 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
       <p style="margin-bottom:6px">Out of stamps!</p>
       <div class="big" id="final">0</div>
       <div class="best" id="best">Best 0</div>
+      <p class="small prog" id="diaryProg" hidden></p>
       <button id="again">Play again</button>
+      <button id="menu" class="link">Menu</button>
     </div>
   </div>
 </div>
 <script>// in test modes (?bot, ?snap, ?debug), show script errors on the page
 if (/[?&](bot|snap|debug)/.test(location.search)) addEventListener('error', e => { const p = document.createElement('pre'); p.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#c00;font:12px monospace;white-space:pre-wrap;padding:6px'; p.textContent = e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno; document.body.append(p) });</script>
-<script type="module" src="game.js?v=2c63ccb"></script>
+<script type="module" src="game.js?v=6da8883"></script>
 </body>
 </html>

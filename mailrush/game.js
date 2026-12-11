@@ -1,5 +1,6 @@
-import * as THREE from './vendor/three.module.js?v=2c63ccb';
-import * as CANNON from './vendor/cannon-es.js?v=2c63ccb'; // physics, only for the game-over tumble
+import * as THREE from './vendor/three.module.js?v=6da8883';
+import * as CANNON from './vendor/cannon-es.js?v=6da8883'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=6da8883'; // the dev diary's text
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
@@ -28,7 +29,7 @@ const INTRO = { // kind: [unlock second, starting share, usual share]
   bottle: [135, .05, .12],
   redirect: [155, .04, .07], junk: [175, .05, .1], // shelved ideas: off by default, switched on in the debug panel
 };
-const shareOf = (k, t) => { const [at, a, b] = INTRO[k]; return t < at ? 0 : Math.min(b, a + (t - at) * .002) };
+const shareOf = (k, t, intro = INTRO) => { const [at, a, b] = intro[k]; return t < at ? 0 : Math.min(b, a + (t - at) * .002) };
 // At most this many special (non-letter) objects on screen at once, counting the rack and the air.
 const specialCap = t => t < 90 ? 1 : 2;
 const OTHER = { red: 'blue', blue: 'red' };
@@ -395,6 +396,7 @@ const sfx = {
   perfect: () => { tone(784, .12); tone(1175, .18, 'triangle', .15, .07) },
   good: () => tone(659, .14),
   thud: () => { tone(220, .12, 'sine', .25); tone(330, .08, 'triangle', .1, .02) },
+  tick: () => tone(660, .08, 'triangle', .12),
   wrong: () => { tone(180, .25, 'sawtooth', .08); tone(140, .3, 'sawtooth', .08, .08) },
   miss: () => tone(130, .3, 'square', .06),
   early: () => tone(330, .08, 'square', .05),
@@ -447,12 +449,13 @@ const kindKey = L => L.kind;
 function makeRandom() {
   const color = randColor(), t = game?.time || 0;
   const w = { letter: 0 };
-  for (const k of Object.keys(INTRO)) w[k] = cfg.early ? .12 : shareOf(k, t);
+  const intro = game?.intro || INTRO, early = cfg.early && game?.mode !== 'diary';
+  for (const k of Object.keys(INTRO)) w[k] = early ? .12 : intro[k] ? shareOf(k, t, intro) : 0;
   w.letter = Math.max(.1, 1 - Object.values(w).reduce((a, b) => a + b, 0));
-  if (game?.state === 'play' && !cfg.early) {
+  if (game?.state === 'play' && !early) {
     const active = [...rack, ...items.filter(L => ['fall', 'toPark', 'parked'].includes(L.state))].filter(L => L.special).length;
     if (active >= specialCap(t) && cfg.letter) return makeItem('letter', color); // the cap is reached: plain letters until one clears // a kind that just unlocked comes next, once
-    const fresh = Object.keys(INTRO).find(k => cfg[k] && t >= INTRO[k][0] && !game.introduced[k]);
+    const fresh = Object.keys(intro).find(k => cfg[k] && t >= intro[k][0] && !game.introduced[k]);
     if (fresh) { game.introduced[fresh] = true; return makeItem(fresh, color, fresh === 'bundle') }
   }
   for (const k of KINDS) if (!cfg[k]) w[k] = 0;
@@ -483,7 +486,17 @@ for (const box of dbg.panel.querySelectorAll('input[data-k]')) {
   });
 }
 dbg.panel.querySelector('.warn').hidden = KINDS.some(k => cfg[k]);
-function setDebug(open) { dbg.open = open; dbg.panel.classList.toggle('off', !open); if (!open) last = performance.now() }
+const paused = () => dbg.open || diary.open || count.left > 0; // the debug panel, the diary cards and the countdown stop the game
+// Back to play after an interruption: 3, 2, 1 first.
+const count = { left: 0, el: $('count'), shown: 0 };
+function countdown() { if (game?.state === 'play') { count.left = 1.8; count.shown = 0 } }
+function tickCountdown(dt) {
+  if (count.left <= 0 || dbg.open || diary.open) return;
+  count.left -= dt; const n = Math.ceil(count.left / .6);
+  if (n !== count.shown) { count.shown = n; count.el.textContent = ''; if (n > 0) { count.el.append(Object.assign(document.createElement('span'), { textContent: n })); sfx.tick() } } // a fresh element per number restarts its animation
+  if (count.left <= 0) { count.el.textContent = ''; last = performance.now() }
+}
+function setDebug(open) { const was = dbg.open; dbg.open = open; dbg.panel.classList.toggle('off', !open); if (!open) { last = performance.now(); if (was) countdown() } }
 $('gear').addEventListener('click', () => setDebug(!dbg.open));
 $('dbgReset').addEventListener('click', () => { // wipes the save file: best score, seen tutorials, debug settings
   if (!confirm('Reset the save file? This clears your best score, the tutorials you have seen, and these debug settings.')) return;
@@ -493,14 +506,17 @@ $('dbgReset').addEventListener('click', () => { // wipes the save file: best sco
 $('dbgClose').addEventListener('click', () => setDebug(false));
 if (params.has('debug')) setDebug(true); // ?debug opens the panel on load
 
-function newGame() {
+function newGame(mode = 'endless') {
   for (const L of [...items, ...rack]) removeItem(L);
   items = []; rack = []; phys = null;
-  game = { state: 'play', score: 0, combo: 0, lives: 3, time: 0, spawn: .8, endT: 0, introduced: {} };
+  game = { state: 'play', mode, sorted: 0, score: 0, combo: 0, lives: 3, time: 0, spawn: .8, endT: 0, introduced: {}, intro: mode === 'diary' ? diarySchedule() : INTRO };
+  if (mode === 'diary') for (const k in game.intro) if (game.intro[k][0] === 0) game.introduced[k] = true; // read chapters: already in the mix
   fillRack(); renderHud(); ui.hint.classList.remove('off');
+  if (mode === 'diary' && !diary.read.has(CHAPTERS[0].id)) openChapter(CHAPTERS[0]);
 }
 function dropNext() {
   const L = rack.pop(); L.state = 'fall'; L.t = 0; L.y = L.mesh.position.y; items.push(L);
+  if (game.mode === 'diary' && !game.chapterWait) { const ch = CHAPTERS.find(c => c.kind === L.kind && !diary.read.has(c.id)); if (ch) game.chapterWait = { L, ch, t: 0 } } // a new object: its story once the player has dealt with it
   const N = makeRandom(); N.mesh.position.set(0, shelfY(0), 0); N.mesh.scale.setScalar(.01); rack.unshift(N);
 }
 function loseLife(reason, side, color) {
@@ -528,6 +544,8 @@ function endGame() {
   if (game.score > best) { best = game.score; try { localStorage.setItem('mailrush.best', best) } catch { } }
   ui.final.textContent = game.score.toLocaleString('en-US');
   ui.best.textContent = game.score >= best && best > 0 ? 'New best!' : 'Best ' + best.toLocaleString('en-US');
+  const prog = $('diaryProg'); prog.hidden = game.mode !== 'diary';
+  prog.textContent = diary.read.size >= CHAPTERS.length ? 'You have read the whole dev diary. Thanks for playing!' : `Dev diary: ${diary.read.size} of ${CHAPTERS.length} chapters. The next one is waiting.`;
   ui.over.classList.remove('off');
 }
 
@@ -538,7 +556,7 @@ function nextTarget() {
   return t;
 }
 function swipe(side) {
-  if (game?.state !== 'play' || dbg.open || !tutGate('swipe', side)) return;
+  if (game?.state !== 'play' || paused() || !tutGate('swipe', side)) return;
   ui.hint.classList.add('off');
   const L = nextTarget(), box = boxOn(side);
   if (L && L.state === 'parked') { // second push for a parcel
@@ -586,7 +604,7 @@ function swipe(side) {
   L.from = L.mesh.position.clone(); L.rz = L.mesh.rotation.z; L.t = 0;
   L.box = box; L.right = right;
   if (!right) { L.state = 'fly'; sfx.wrong(); navigator.vibrate?.(60); loseLife('Wrong box!', side, '#6b5b4b'); return }
-  game.combo++; const pts = ((perfect ? 50 : 20) + (L.wrap || L.extra ? 20 : 0)) * mult(); game.score += pts;
+  game.combo++; game.sorted++; const pts = ((perfect ? 50 : 20) + (L.wrap || L.extra ? 20 : 0)) * mult(); game.score += pts;
   if (game.combo % 5 === 0) { ui.combo.classList.remove('bump'); void ui.combo.offsetWidth; ui.combo.classList.add('bump') }
   renderHud(); (perfect ? sfx.perfect : sfx.good)(); L.perfect = perfect;
   const grade = perfect ? 'Perfect!' : 'Good';
@@ -645,6 +663,120 @@ function unwrap(L) { // swiped down: the cord comes off and the letter (or two) 
   burst(m.position, 'twine', 12); burst(m.position, L.color, 6);
   sfx.unwrap(); pop('Untied!', '', new THREE.Vector3(0, L.y + 1.6, 0), COL[L.color]);
 }
+
+// ---------- dev diary ----------
+// A second mode that tells how the game was made. Objects come in the order they were built; the first time each one
+// drops, the game pauses on its chapter. Read chapters are saved, so the next run picks up at the first unread one.
+const diary = { open: null, el: $('diary'), read: new Set(), next: null };
+try { diary.read = new Set(JSON.parse(localStorage.getItem('mailrush.diary') || '[]')) } catch { }
+if (params.has('read')) diary.read = new Set(params.get('read').split(',')); // test hook: ?read=idea,parcel,… marks chapters as read
+const DIARY_GAP = 20; // seconds between new objects in the diary
+const TEXT_GAP = 8; // seconds of play before a chapter without an object, and the extra room it takes in the schedule
+function diarySchedule() { // kind: [unlock second, starting share, usual share], like INTRO
+  const out = {}; let at = 15;
+  for (const c of CHAPTERS.slice(1)) {
+    if (diary.read.has(c.id)) { if (c.kind) out[c.kind] = [0, INTRO[c.kind][2], INTRO[c.kind][2]]; continue }
+    if (c.kind) { out[c.kind] = [at, INTRO[c.kind][1], INTRO[c.kind][2]]; at += DIARY_GAP } else at += TEXT_GAP; // read chapters: their object is in the mix from the start
+  }
+  diary.lastAt = 0;
+  return out;
+}
+function nextTextChapter() { // a chapter without an object opens in its turn: once every chapter before it has been read
+  for (const c of CHAPTERS.slice(1)) {
+    if (diary.read.has(c.id)) continue;
+    return c.kind || (c.letters || 0) > game.sorted ? null : c; // some wait for the player to sort a few letters first
+  }
+  return null;
+}
+function chapterSlides(c) {
+  const track = $('dTrack'), dots = $('dDots'); track.textContent = ''; dots.textContent = '';
+  for (const sl of c.slides) {
+    const el = document.createElement('div'); el.className = 'slide';
+    if (sl.tag) el.append(Object.assign(document.createElement('div'), { className: 'tag', textContent: sl.tag }));
+    if (sl.text) el.append(Object.assign(document.createElement('p'), { textContent: sl.text }));
+    if (sl.timeline) { // the whole evening at a glance: every chapter's time, a dot in alternating mailbox colours
+      const ol = document.createElement('ol'); ol.className = 'timeline';
+      CHAPTERS.filter(ch => ch.timeline !== false).forEach((ch, k) => {
+        const li = document.createElement('li'); if (ch === c) li.className = 'now';
+        li.style.setProperty('--dot', k % 2 ? COL.red : COL.blue);
+        li.append(Object.assign(document.createElement('b'), { textContent: ch.time || ch.when.split(', ')[1] || '' }), Object.assign(document.createElement('span'), { textContent: ch.title }));
+        ol.append(li);
+      });
+      el.append(ol);
+    }
+    if (sl.img) {
+      const f = document.createElement('figure'); f.append(Object.assign(document.createElement('img'), { src: sl.img, alt: sl.caption || '', draggable: false }));
+      if (sl.caption) f.append(Object.assign(document.createElement('figcaption'), { textContent: sl.caption }));
+      el.append(f);
+    }
+    track.append(el); dots.append(document.createElement('i'));
+  }
+}
+function showSlide(i) {
+  const n = diary.open.slides.length; diary.slide = i = Math.max(0, Math.min(n - 1, i));
+  diary.seenAll ||= i === n - 1;
+  $('dTrack').style.transform = `translateX(${-100 * i}%)`;
+  [...$('dDots').children].forEach((d, k) => d.classList.toggle('on', k === i));
+  const done = !!(diary.seenAll || diary.reread); // the card only closes once every slide has been read
+  $('dNext').classList.toggle('gone', !done); $('dMore').classList.toggle('gone', done);
+}
+function openChapter(c, reread) {
+  diary.open = c; diary.reread = reread; diary.seenAll = c.slides.length < 2;
+  const i = CHAPTERS.indexOf(c);
+  $('dWhen').textContent = `Dev diary · ${i + 1} of ${CHAPTERS.length}` + (c.when ? ` · ${c.when}` : '');
+  $('dTitle').textContent = c.title; chapterSlides(c);
+  const last = !reread && CHAPTERS.every(x => x === c || diary.read.has(x.id)); // this one completes the diary
+  $('dNext').textContent = reread ? 'Back' : i === 0 ? 'Start sorting' : last ? 'The end. Keep sorting' : 'Keep sorting';
+  $('dTrack').classList.add('drag'); showSlide(0); void $('dTrack').offsetWidth; $('dTrack').classList.remove('drag');
+  diary.el.querySelector('.card').scrollTop = 0; diary.el.classList.remove('off');
+  if (!reread) { diary.read.add(c.id); try { localStorage.setItem('mailrush.diary', JSON.stringify([...diary.read])) } catch { } }
+  if (BOT && i + 1 !== +params.get('stay')) setTimeout(closeChapter, 400); // test hook: the bot closes cards, except chapter ?stay=N
+  else if (params.has('slide')) showSlide(+params.get('slide') - 1); // test hook: open on slide N
+}
+function closeChapter() {
+  if (!diary.open) return;
+  if (game) diary.lastAt = game.time; // the next chapter without an object waits a little after this one
+  const reread = diary.reread; diary.open = null; diary.el.classList.add('off'); last = performance.now();
+  if (reread) $('chapList').classList.remove('off'); else countdown();
+}
+{ // swiping inside the card moves between slides; a tap moves on (the left edge goes back)
+  const box = $('dSlides'), track = $('dTrack'); let drag = null;
+  box.addEventListener('pointerdown', e => { if (!diary.open) return; drag = { x: e.clientX, y: e.clientY, dx: 0 }; track.classList.add('drag'); box.setPointerCapture(e.pointerId) });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return; drag.dx = e.clientX - drag.x;
+    const n = diary.open.slides.length, edge = (diary.slide === 0 && drag.dx > 0) || (diary.slide === n - 1 && drag.dx < 0);
+    track.style.transform = `translateX(calc(${-100 * diary.slide}% + ${drag.dx * (edge ? .3 : 1)}px))`;
+  });
+  const end = e => {
+    if (!drag) return; const { dx } = drag; drag = null; track.classList.remove('drag');
+    if (Math.abs(dx) > 40) showSlide(diary.slide + (dx < 0 ? 1 : -1));
+    else if (Math.abs(dx) < 8 && e.type === 'pointerup') { const r = box.getBoundingClientRect(); showSlide(diary.slide + (e.clientX - r.left < r.width * .3 ? -1 : 1)) }
+    else showSlide(diary.slide);
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+}
+$('dNext').addEventListener('click', closeChapter);
+function listChapters() {
+  const box = $('chapItems'); box.textContent = '';
+  CHAPTERS.forEach((c, i) => {
+    const b = document.createElement('button'), ok = diary.read.has(c.id);
+    b.disabled = !ok; b.innerHTML = `<span></span><small></small>`;
+    b.firstChild.textContent = ok ? `${i + 1}. ${c.title}` : `${i + 1}. ???`; b.lastChild.textContent = ok ? (c.when || '').replace('10 December, ', '') : 'not found yet';
+    b.addEventListener('click', () => { $('chapList').classList.add('off'); openChapter(c, true) });
+    box.append(b);
+  });
+  $('chapList').classList.remove('off');
+}
+$('chapters').addEventListener('click', listChapters);
+$('dbgChapters').addEventListener('click', e => { // debug: mark every chapter read, so they can all be read from the title card
+  for (const c of CHAPTERS) diary.read.add(c.id);
+  try { localStorage.setItem('mailrush.diary', JSON.stringify([...diary.read])) } catch { }
+  showChaptersLink(); e.target.textContent = 'All chapters unlocked';
+});
+$('menu').addEventListener('click', () => { ui.over.classList.add('off'); ui.title.classList.remove('off'); showChaptersLink() });
+$('chapClose').addEventListener('click', () => $('chapList').classList.add('off'));
+function showChaptersLink() { const b = $('chapters'); b.hidden = !diary.read.size; b.textContent = `Read the chapters (${diary.read.size} of ${CHAPTERS.length})` }
+showChaptersLink();
 
 // ---------- tutorial ----------
 // The first time ever the next object to act on is a new kind: it comes down at normal speed with input
@@ -741,7 +873,7 @@ function split(L, box, perfect) { // the top letter goes in; the rest stay, hang
   Object.assign(L, { mesh: m, kind: rest.length > 1 ? 'pair' : 'letter', colors: rest, color: rest[0], hang: STAMP_HANG, owned: false, state: 'fall' });
 }
 function swipeDown() { // unties a bundle, slaps junk to the floor; on real mail it is a mistake
-  if (game?.state !== 'play' || dbg.open || !tutGate('down')) return;
+  if (game?.state !== 'play' || paused() || !tutGate('down')) return;
   const L = nextTarget();
   if (!L || L.state !== 'fall' || Math.abs(L.y - ZONE_Y) > HIT) return; // nothing in the zone: a swipe down does nothing
   if (L.kind === 'bundle') { unwrap(L); return }
@@ -752,7 +884,7 @@ function swipeDown() { // unties a bundle, slaps junk to the floor; on real mail
   Object.assign(L, { state: 'slam', t: 0, vy: -9, vx: (Math.random() - .5) * 2, vz: 7 });
 }
 function swipeUp() { // flips the next box over if it is upside down and in the zone; otherwise it does nothing
-  if (game?.state !== 'play' || dbg.open || !tutGate('up')) return;
+  if (game?.state !== 'play' || paused() || !tutGate('up')) return;
   const L = nextTarget();
   if (!L || L.kind !== 'flip' || Math.abs(L.y - ZONE_Y) > HIT) return;
   stats.flipped = (stats.flipped || 0) + 1;
@@ -760,7 +892,7 @@ function swipeUp() { // flips the next box over if it is upside down and in the 
   sfx.flip(); pop('Flipped!', '', new THREE.Vector3(0, L.y + 1.9, 0), COL[L.color]);
 }
 function tap() { // stamps the next letter if it is unstamped and in the zone; otherwise a tap does nothing
-  if (game?.state !== 'play' || dbg.open || !tutGate('tap')) return;
+  if (game?.state !== 'play' || paused() || !tutGate('tap')) return;
   const L = nextTarget();
   if (L && L.kind === 'unstamped' && Math.abs(L.y - ZONE_Y) <= HIT) stamp(L);
 }
@@ -801,16 +933,21 @@ addEventListener('keydown', e => {
   if (['ArrowRight', 'd', 'D'].includes(e.key)) swipe(1);
   if (['ArrowUp', 'w', 'W'].includes(e.key)) swipeUp();
   if (['ArrowDown', 's', 'S'].includes(e.key)) { swipeDown(); e.preventDefault() }
+  if (diary.open) { // the diary card: arrows move between slides, Space/Enter moves on and closes at the end
+    if (['ArrowLeft', 'a', 'A'].includes(e.key)) showSlide(diary.slide - 1);
+    if (['ArrowRight', 'd', 'D', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); if (diary.slide < diary.open.slides.length - 1) showSlide(diary.slide + 1); else if (diary.seenAll || diary.reread) closeChapter() }
+    return;
+  }
   if ((e.key === ' ' || e.key === 'Enter') && (game.state === 'title' || game.state === 'over')) { start(); return }
   if (e.key === ' ') { keyHold = performance.now(); held.popped = false; e.preventDefault() }
 });
 addEventListener('keyup', e => { if (e.key === ' ') { if (keyHold && !held.popped && performance.now() - keyHold < 250) tap(); keyHold = false } });
-function start() {
+function start(mode = game?.mode || 'diary') { // story mode is the main one
   if (!actx) try { actx = new AudioContext() } catch { }
   actx?.resume?.();
-  ui.title.classList.add('off'); ui.over.classList.add('off'); newGame();
+  ui.title.classList.add('off'); ui.over.classList.add('off'); newGame(mode);
 }
-$('start').addEventListener('click', start); $('again').addEventListener('click', start);
+$('start').addEventListener('click', () => start('endless')); $('startDiary').addEventListener('click', () => start('diary')); $('again').addEventListener('click', () => start());
 
 // ---------- loop ----------
 const ease = u => 1 - (1 - u) ** 3;
@@ -865,13 +1002,16 @@ function addBody(L) { // a box body the size of the object, starting where it is
 }
 function grow(L, k) { const s = L.mesh.scale; if (s.y < 1) s.setScalar(Math.min(1, s.x + k)) } // back to full size after the rack
 function update(dt) {
-  if (!game || dbg.open) return; // the debug panel pauses the game
+  if (!game || paused()) return; // the debug panel and diary cards pause the game
   const rdt = dt; dt *= tutScale(); // tutorial slow motion
   if (game.state === 'play' || game.state === 'ending') game.time += dt;
   if (game.state === 'play') {
     if (!tutFreeze()) game.spawn -= dt;
     if (game.spawn <= 0) { dropNext(); game.spawn = intervalAt(game.time) }
     if (game.time > 7) ui.hint.classList.add('off');
+    const cw = game.chapterWait; // the chapter opens right after its object is sorted, missed or let go, while it's fresh
+    if (cw && expect(cw.L).a === 'done' && (cw.t += rdt) > .3) { game.chapterWait = null; openChapter(cw.ch) }
+    if (game.mode === 'diary' && !diary.open && game.time - diary.lastAt >= TEXT_GAP && !tutFreeze() && !game.chapterWait) { const c = nextTextChapter(); if (c) openChapter(c) }
   }
   const speed = speedAt(game.time);
   if (phys) phys.step(1 / 60, dt, 4);
@@ -999,7 +1139,7 @@ addEventListener('resize', resize); resize();
 
 renderer.setAnimationLoop(now => {
   const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
-  update(dt); renderer.render(scene, cam);
+  tickCountdown(dt); update(dt); renderer.render(scene, cam);
 });
 
 // title screen: a full rack behind the card
@@ -1010,7 +1150,7 @@ if (ALIGN) { // test hook: letters frozen at the hit window's top edge, centre a
   ui.title.classList.add('off'); game.state = 'align';
   [[-1.6, ZONE_Y + HIT], [0, ZONE_Y], [1.6, ZONE_Y - HIT]].forEach(([x, y]) => { const L = makeItem('letter', 'blue'); L.mesh.position.set(x, y, 0); L.mesh.rotation.x = .08; L.mesh.scale.set(.6, 1, 1) });
 }
-if (BOT) start();
+if (BOT) start(params.has('diary') ? 'diary' : 'endless'); // test hook: ?bot&diary plays the dev diary
 if (SNAP) { // test hook: copy the WebGL canvas into an image, for headless screenshots
   const img = new Image(); img.id = 'snap'; canvas.after(img);
   const hold = new Image(); hold.src = '/__delay?s=' + (+params.get('snap') || 6); hold.style.display = 'none'; document.body.append(hold);
