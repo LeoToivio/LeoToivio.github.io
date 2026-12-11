@@ -7,7 +7,7 @@ const WEBSITE_ID = '572c1187-aa7f-4f59-ad22-d1a6dd246c50'; // the website id fro
 const SCRIPT = 'https://cloud.umami.is/script.js';
 
 const params = new URLSearchParams(location.search), host = location.hostname;
-const testing = ['bot', 'snap', 'debug', 'align', 'only', 'notut', 'read', 'stay', 'slide', 'clean', 'lose'].some(k => params.has(k));
+const testing = ['bot', 'snap', 'debug', 'align', 'only', 'notut', 'read', 'stay', 'slide', 'clean', 'lose', 'gfx', 'settings'].some(k => params.has(k));
 const local = location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host.endsWith('.ts.net');
 export const enabled = !!WEBSITE_ID && !testing && !local;
 
@@ -37,6 +37,6 @@ export function report(name, data) { if (reported++ < 5) track(name, { ...data, 
 const where = (file, line, col) => `${(file || '?').split('/').pop().split('?')[0]}:${line || 0}:${col || 0}`;
 const firstLines = stack => String(stack || '').split('\n').slice(0, 4).map(s => s.replace(/https?:\/\/[^\s)]*\//g, '').replace(/\?v=\w+/g, '')).join(' | ').slice(0, 400);
 if (enabled) {
-  addEventListener('error', e => report('error', { message: String(e.message).slice(0, 200), at: where(e.filename, e.lineno, e.colno), stack: firstLines(e.error?.stack) }));
+  addEventListener('error', e => e.message?.includes('no WebGL') ? 0 : report('error', { message: String(e.message).slice(0, 200), at: where(e.filename, e.lineno, e.colno), stack: firstLines(e.error?.stack) }));
   addEventListener('unhandledrejection', e => report('error', { message: String(e.reason?.message || e.reason).slice(0, 200), at: 'promise', stack: firstLines(e.reason?.stack) }));
 }

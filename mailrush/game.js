@@ -1,7 +1,7 @@
-import * as THREE from './vendor/three.module.js?v=2e37374';
-import * as CANNON from './vendor/cannon-es.js?v=2e37374'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=2e37374'; // the dev diary's text
-import { track, report } from './telemetry.js?v=2e37374'; // anonymous play stats and the crash log
+import * as THREE from './vendor/three.module.js?v=1809231';
+import * as CANNON from './vendor/cannon-es.js?v=1809231'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=1809231'; // the dev diary's text
+import { track, report, app } from './telemetry.js?v=1809231'; // anonymous play stats and the crash log
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
@@ -111,36 +111,58 @@ const boxFrontTex = color => canvasTex(256, 256, (g, w, h) => {
 // ---------- scene ----------
 const phone = document.getElementById('phone');
 let canvas = document.getElementById('c'), renderer;
-// Phones can take the WebGL canvas away (low memory, or the app being in the background; iPhones then show a blank
-// page with a sad-face icon). The game pauses, waits a moment for the browser to give it back, and otherwise
+// Phones can take the WebGL canvas away (low memory, or the app being in the background; the canvas then goes blank
+// with a sad-face icon). The game pauses, waits a moment for the browser to give it back, and otherwise
 // swaps in a fresh canvas and renderer: the scene, meshes and textures don't belong to a renderer, so the run goes on.
+// Graphics quality: 0 high (the default), 1 medium, 2 low. Only the player changes it, in Settings; after a crash the
+// game opens Settings and suggests a lower one.
 const gl = { lost: false, timer: 0, swaps: 0 };
+let gfx = 0;
+try { gfx = Math.min(2, +localStorage.getItem('mailrush.gfx') || 0) } catch { }
+if (params.has('gfx')) gfx = +params.get('gfx'); // test hook
+const GFX = [{ ratio: 2, aa: true, shadow: 1536, soft: true }, { ratio: 1.5, aa: true, shadow: 1024, soft: false }, { ratio: 1, aa: false, shadow: 1024, soft: false }];
 function makeRenderer() {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: SNAP });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const q = GFX[gfx];
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: q.aa, preserveDrawingBuffer: SNAP });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   canvas.addEventListener('webglcontextlost', glLost); canvas.addEventListener('webglcontextrestored', glRestored);
 }
-makeRenderer();
+try { makeRenderer() } catch (err) { // the browser won't give the page WebGL at all (often after a crash, in an in-app browser)
+  report('webgl-dead', { at: 'start', message: String(err?.message || err).slice(0, 200), gfx });
+  noGraphics(); throw new Error('no WebGL'); // stops the game's script here; the card explains
+}
+function noGraphics() {
+  const card = document.getElementById('glDead'); card.classList.remove('off');
+  if (app !== 'browser') card.querySelector('p').textContent = "Your phone took the game's graphics away. Messenger and other apps give games less room than your browser: tap ⋯ and open the link in your browser, or reload to try again here.";
+  document.getElementById('glReload').onclick = () => location.reload();
+  const lower = document.getElementById('glLower'); lower.hidden = gfx >= 2;
+  lower.onclick = () => { try { localStorage.setItem('mailrush.gfx', gfx + 1) } catch { } location.reload() };
+}
 function glLost(e) {
   e.preventDefault(); // lets the browser restore it
   if (gl.lost) return; gl.lost = true;
-  report('webgl-lost', { state: game?.state, mode: game?.mode, seconds: Math.round(game?.time || 0), visible: document.visibilityState, swaps: gl.swaps });
+  report('webgl-lost', { state: game?.state, mode: game?.mode, seconds: Math.round(game?.time || 0), sorted: game?.sorted || 0, visible: document.visibilityState, swaps: gl.swaps,
+    gfx, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, canvas: `${canvas.width}x${canvas.height}` });
   clearTimeout(gl.timer); gl.timer = setTimeout(freshCanvas, 1500);
 }
 function glRestored() {
   if (!gl.lost) return; gl.lost = false; clearTimeout(gl.timer);
-  track('webgl-back', { how: 'browser' }); countdown();
+  track('webgl-back', { how: 'browser', gfx }); openSettings(true);
 }
 function freshCanvas() {
   if (!gl.lost) return;
   if (document.hidden) { gl.timer = setTimeout(freshCanvas, 1500); return } // not while the app is in the background
+  if (!swapRenderer()) return;
+  gl.lost = false; track('webgl-back', { how: 'new canvas', swaps: gl.swaps, gfx }); openSettings(true);
+}
+function swapRenderer() { // a new canvas and renderer at the current quality (antialiasing can't change on a live one)
   renderer.setAnimationLoop(null); try { renderer.dispose() } catch { }
   const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; gl.swaps++;
-  try { makeRenderer() } catch (err) { report('webgl-dead', { message: String(err?.message || err).slice(0, 200) }); $('glDead').classList.remove('off'); return }
-  gl.lost = false; resize(); warmUp(); renderer.setAnimationLoop(frame);
-  track('webgl-back', { how: 'new canvas', swaps: gl.swaps }); countdown();
+  try { makeRenderer() } catch (err) { report('webgl-dead', { at: 'swap', message: String(err?.message || err).slice(0, 200), gfx }); noGraphics(); return false }
+  sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.setScalar(GFX[gfx].shadow);
+  resize(); warmUp(); renderer.setAnimationLoop(frame); return true;
 }
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#f1e2c4');
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200);
@@ -148,7 +170,7 @@ cam.position.set(0, Math.sin(TILT) * 60 - .4, Math.cos(TILT) * 60); cam.lookAt(0
 
 scene.add(new THREE.HemisphereLight('#fff6e6', '#a08060', 1.6));
 const sun = new THREE.DirectionalLight('#fff1d6', 1.7); sun.position.set(5, 12, 10); sun.castShadow = true;
-sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 14, bottom: -14, near: 1, far: 60 }); sun.shadow.bias = -.0008;
+sun.shadow.mapSize.setScalar(GFX[gfx].shadow); Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 14, bottom: -14, near: 1, far: 60 }); sun.shadow.bias = -.0008;
 scene.add(sun);
 
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .75, ...o });
@@ -515,18 +537,35 @@ for (const box of dbg.panel.querySelectorAll('input[data-k]')) {
   });
 }
 dbg.panel.querySelector('.warn').hidden = KINDS.some(k => cfg[k]);
-const paused = () => gl.lost || dbg.open || diary.open || count.left > 0; // the debug panel, the diary cards and the countdown stop the game
+const paused = () => gl.lost || set.open || dbg.open || diary.open || count.left > 0; // the debug panel, the diary cards and the countdown stop the game
 // Back to play after an interruption: 3, 2, 1 first.
 const count = { left: 0, el: $('count'), shown: 0 };
 function countdown() { if (game?.state === 'play') { count.left = 1.8; count.shown = 0 } }
 function tickCountdown(dt) {
-  if (count.left <= 0 || dbg.open || diary.open) return;
+  if (count.left <= 0 || dbg.open || set.open || diary.open) return;
   count.left -= dt; const n = Math.ceil(count.left / .6);
   if (n !== count.shown) { count.shown = n; count.el.textContent = ''; if (n > 0) { count.el.append(Object.assign(document.createElement('span'), { textContent: n })); sfx.tick() } } // a fresh element per number restarts its animation
   if (count.left <= 0) { count.el.textContent = ''; last = performance.now() }
 }
 function setDebug(open) { const was = dbg.open; dbg.open = open; dbg.panel.classList.toggle('off', !open); if (!open) { last = performance.now(); if (was) countdown() } }
-$('gear').addEventListener('click', () => setDebug(!dbg.open));
+
+// ---------- settings (for players): graphics quality ----------
+const set = { panel: $('settings'), open: false };
+function showGfx() { for (const b of set.panel.querySelectorAll('[data-gfx]')) b.classList.toggle('on', +b.dataset.gfx === gfx) }
+function openSettings(crashed = false) {
+  if (dbg.open) setDebug(false);
+  $('setCrash').hidden = !crashed; set.open = true; showGfx(); set.panel.classList.remove('off');
+}
+function closeSettings() { if (!set.open) return; set.open = false; set.panel.classList.add('off'); last = performance.now(); countdown() }
+$('setBtn').addEventListener('click', () => set.open ? closeSettings() : openSettings());
+$('setClose').addEventListener('click', closeSettings);
+$('setDebug').addEventListener('click', () => { set.open = false; set.panel.classList.add('off'); setDebug(true) }); // straight over, the game stays paused
+for (const b of set.panel.querySelectorAll('[data-gfx]')) b.addEventListener('click', () => {
+  const n = +b.dataset.gfx; if (n === gfx) return;
+  gfx = n; try { localStorage.setItem('mailrush.gfx', n) } catch { } track('graphics', { level: ['high', 'medium', 'low'][n] });
+  swapRenderer(); showGfx();
+});
+if (params.has('settings')) setTimeout(() => openSettings(params.get('settings') === 'crash'), 300); // test hook
 $('dbgReset').addEventListener('click', () => { // wipes the save file: best score, seen tutorials, debug settings
   if (!confirm('Reset the save file? This clears your best score, the tutorials you have seen, and these debug settings.')) return;
   try { Object.keys(localStorage).filter(k => k.startsWith('mailrush.')).forEach(k => localStorage.removeItem(k)) } catch { }
@@ -1213,7 +1252,6 @@ function frame(now) {
   tickCountdown(dt); update(dt); renderer.render(scene, cam);
 }
 warmUp(); renderer.setAnimationLoop(frame);
-$('glReload').addEventListener('click', () => location.reload());
 if (params.has('lose')) setTimeout(() => { // test hook: drop the WebGL canvas after N seconds; ?lose=N&back also gives it back
   const ext = renderer.getContext().getExtension('WEBGL_lose_context'); ext.loseContext();
   if (params.has('back')) setTimeout(() => ext.restoreContext(), 500);
