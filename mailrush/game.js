@@ -1,7 +1,7 @@
-import * as THREE from './vendor/three.module.js?v=d3c500f';
-import * as CANNON from './vendor/cannon-es.js?v=d3c500f'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=d3c500f'; // the dev diary's text
-import { track, report, app, crumb, setContext } from './telemetry.js?v=d3c500f'; // anonymous play stats and the crash log
+import * as THREE from './vendor/three.module.js?v=abfc9ed';
+import * as CANNON from './vendor/cannon-es.js?v=abfc9ed'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=abfc9ed'; // the dev diary's text
+import { track, report, app, crumb, setContext } from './telemetry.js?v=abfc9ed'; // anonymous play stats and the crash log
 // The version is the commit it was published from (deploy/publish.sh stamps game.js?v=<commit>). The working copy isn't
 // stamped; it reads its last commit from working-copy.json. Shown in Settings and on the error cards.
 const VERSION = new URL(import.meta.url).searchParams.get('v');
@@ -163,7 +163,7 @@ function glLost(e) {
   e.preventDefault(); // lets the browser restore it
   if (gl.lost) return; gl.lost = true;
   report('webgl-lost', { state: game?.state, mode: game?.mode, seconds: Math.round(game?.time || 0), sorted: game?.sorted || 0, visible: document.visibilityState, swaps: gl.swaps,
-    gfx, gpu: gl.gpu, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, canvas: `${canvas.width}x${canvas.height}` });
+    gfx, gpu: gl.gpu, probe: gl.probe, frames: gl.frames, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, canvas: `${canvas.width}x${canvas.height}` });
   clearTimeout(gl.timer); gl.timer = setTimeout(freshCanvas, 1500);
 }
 function glRestored() {
@@ -1261,19 +1261,26 @@ addEventListener('resize', resize); resize();
 
 // Build every shader and upload every texture before play, so nothing new has to be built mid-run (the first sort
 // used to build the confetti's shader; on phones a build mid-game can stutter, and is a suspect when a phone drops the canvas).
-function warmUp() {
-  const mats = new Set(), seen = new Set();
-  const walk = v => { if (!v || typeof v !== 'object' || seen.has(v) || v.isTexture || v.isObject3D) return; seen.add(v); if (v.isMaterial) mats.add(v); else Object.values(v).forEach(walk) };
-  walk([MATS, confettiMat, goldMat, BURST_MAT, BALL_MATS, GLASS, SCROLL_MATS, featherMats, AD_MATS, zone]);
-  const geo = new THREE.PlaneGeometry(.01, .01), group = new THREE.Group();
-  for (const m of mats) { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; group.add(o); if (m.map) renderer.initTexture(m.map) }
-  scene.add(group); try { renderer.compile(scene, cam) } catch { } scene.remove(group); geo.dispose();
+function warmUp() { // builds every shader now, one material at a time, so a shader that kills the GPU gets named in the crash report
+  const mats = new Map(), seen = new Set();
+  const walk = (v, name) => { if (!v || typeof v !== 'object' || seen.has(v) || v.isTexture || v.isObject3D) return; seen.add(v); if (v.isMaterial) mats.set(v, name); else Object.entries(v).forEach(([k, x]) => walk(x, name + '.' + k)) };
+  Object.entries({ MATS, confettiMat, goldMat, BURST_MAT, BALL_MATS, GLASS, SCROLL_MATS, featherMats, AD_MATS, zone }).forEach(([k, v]) => walk(v, k));
+  const geo = new THREE.PlaneGeometry(.01, .01), ctx = renderer.getContext();
+  gl.frames = 0; gl.probe = 'warm-up';
+  for (const [m, name] of mats) {
+    if (ctx.isContextLost()) break;
+    gl.probe = name; if (m.map) renderer.initTexture(m.map);
+    const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; scene.add(o);
+    try { renderer.compile(scene, cam); ctx.finish() } catch { } scene.remove(o);
+  }
+  geo.dispose();
+  if (ctx.isContextLost()) crumb('graphics', 'lost while building shader ' + gl.probe); else gl.probe = 'all shaders built';
   return mats.size;
 }
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
   if (gl.lost) return;
-  tickCountdown(dt); update(dt); renderer.render(scene, cam);
+  tickCountdown(dt); update(dt); renderer.render(scene, cam); gl.frames++;
 }
 warmUp(); renderer.setAnimationLoop(frame);
 if (params.has('lose')) setTimeout(() => { // test hook: drop the WebGL canvas after N seconds; ?lose=N&back also gives it back
