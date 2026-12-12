@@ -78,7 +78,12 @@ button:focus-visible{outline:3px solid #2b2233;outline-offset:3px}
 .dbg .gfx button em{font-style:normal;font-weight:500;font-size:13px;color:#9a7b55}
 .dbg .gfx button.on{border-color:#ff7a3d;background:#fff3ea}
 .dbg .gfx button:active{transform:none}
+.card .ver:empty{display:none}
+.card .ver{margin:14px 0 0;text-align:center;font-size:13px;color:#9a7b55;user-select:all;-webkit-user-select:all}
+.dbg .ver{margin:14px 0 0;text-align:center;font-size:13px;color:#9a7b55;user-select:all;-webkit-user-select:all}
 #glDead button+button{margin-top:10px}
+.card code.detail{display:block;margin:10px 0 14px;padding:8px 10px;border-radius:10px;background:#f1e6d2;color:#6b5040;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all} /* the exact error, for a screenshot */
+.card code.detail:empty{display:none}
 .debug{z-index:3}
 .dbg{text-align:left;padding:20px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y} /* scrolls when it doesn't fit */
 .dbg h2{font-size:26px;line-height:1;margin:0}
@@ -246,7 +251,7 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
   <div class="overlay debug off" id="settings">
     <div class="card dbg">
       <div class="dbgHead"><h2>Settings</h2><button id="setClose" class="x" aria-label="Close">×</button></div>
-      <p class="crash" id="setCrash" hidden>The graphics crashed. A lower setting can help if your phone struggles.</p>
+      <p class="crash" id="setCrash" hidden>The game's graphics (WebGL) stopped, and the game restarted them. If it keeps happening, a lower setting may help.</p>
       <p class="sub">Graphics</p>
       <div class="gfx">
         <button data-gfx="0"><b>High</b><em>Sharpest, soft shadows</em></button>
@@ -254,9 +259,11 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
         <button data-gfx="2"><b>Low</b><em>Lowest resolution, plain shadows, rough edges</em></button>
       </div>
       <button id="setDebug" class="reset">Debug menu</button>
+      <p class="ver" id="setVer"></p>
     </div>
   </div>
-  <div class="overlay off" id="glDead"><div class="card"><h2>The graphics stopped</h2><p>Your phone took the game's graphics away, maybe to save memory. Reloading usually brings them back.</p><button id="glLower">Reload with lower graphics</button><button id="glReload" class="alt">Reload</button></div></div>
+  <div class="overlay off" id="loadFail"><div class="card"><h2>The game didn't load</h2><p></p><code class="detail"></code><button onclick="location.reload()">Reload</button><p class="ver"></p></div></div>
+  <div class="overlay off" id="glDead"><div class="card"><h2>The graphics stopped</h2><p></p><code class="detail"></code><button id="glLower">Reload with lower graphics</button><button id="glReload" class="alt">Reload</button><p class="ver"></p></div></div>
   <div class="overlay off" id="over">
     <div class="card">
       <p style="margin-bottom:6px">Out of stamps!</p>
@@ -270,6 +277,73 @@ button.link{background:none;box-shadow:none;color:#c4521f;font-size:15px;padding
 </div>
 <script>// in test modes (?bot, ?snap, ?debug), show script errors on the page
 if (/[?&](bot|snap|debug)/.test(location.search)) addEventListener('error', e => { const p = document.createElement('pre'); p.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#c00;font:12px monospace;white-space:pre-wrap;padding:6px'; p.textContent = e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno; document.body.append(p) });</script>
-<script type="module" src="game.js?v=1809231"></script>
+<script>/* Load watcher. The game is one chain of files (game.js imports three, cannon-es, the diary and telemetry); if any
+of them fails to download or parse, none of them runs, telemetry included. So this small script, old-browser JavaScript
+on purpose, shows a card and reports the failure itself, straight to Sentry and Umami. game.js calls mailrushLoad.ok()
+as soon as its files are in; from then on errors are telemetry.js's job. Quiet on this machine, the tailnet and in tests. */
+(function () {
+  var t0 = Date.now(), h = location.hostname, done = false;
+  var quiet = location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1' || /\.ts\.net$/.test(h) ||
+    /[?&](bot|snap|debug|align|only|notut|read|stay|slide|clean|lose|gfx|settings)\b/.test(location.search);
+  function build() { var m = /[?&]v=(\w+)/.exec((document.querySelector('script[type=module]') || {}).src || ''); return m ? m[1] : 'dev' }
+  function send(name, data) {
+    if (quiet) return;
+    data.app = /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(navigator.userAgent) ? 'facebook/messenger' : /Instagram/i.test(navigator.userAgent) ? 'instagram' : 'browser';
+    try { // Sentry, as an envelope (the same thing its SDK sends); sendBeacon survives the page being closed
+      var id = (Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2) + '0000000000000000').slice(0, 32);
+      var ev = { event_id: id, timestamp: Date.now() / 1000, platform: 'javascript', level: 'error', logger: 'load-watcher',
+        message: { formatted: name + ': ' + data.what }, environment: h, release: 'mailrush@' + build(), tags: { what: data.what, app: data.app },
+        extra: data, request: { url: location.origin + location.pathname, headers: { 'User-Agent': navigator.userAgent } } };
+      var body = JSON.stringify({ event_id: id, sent_at: new Date().toISOString() }) + '\n' + JSON.stringify({ type: 'event' }) + '\n' + JSON.stringify(ev);
+      var url = 'https://o4512587778949120.ingest.de.sentry.io/api/4512587795333200/envelope/?sentry_key=54e8846fc9b2fdc40a8e89fbd94c57f4&sentry_version=7';
+      if (navigator.sendBeacon) navigator.sendBeacon(url, body); else { var x = new XMLHttpRequest(); x.open('POST', url); x.send(body) }
+    } catch (e) { }
+    try { // Umami, for the count
+      if (window.fetch) fetch('https://cloud.umami.is/api/send', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'event', payload: { website: '572c1187-aa7f-4f59-ad22-d1a6dd246c50', hostname: h, url: location.pathname,
+          language: navigator.language, screen: screen.width + 'x' + screen.height, name: name, data: data } }) })['catch'](function () { });
+    } catch (e) { }
+  }
+  // After a failed download: ask for each game file again to name the one that failed, and why (an HTTP status, or no
+  // response at all), then report that too. The browser's error event doesn't say which file it was.
+  function findFailed(code) {
+    if (!window.fetch) { code.textContent = 'Download failed (which file is unknown)'; return }
+    var v = build(), q = v === 'dev' ? '' : '?v=' + v, files = ['game.js', 'vendor/three.module.js', 'vendor/cannon-es.js', 'diary.js', 'telemetry.js'];
+    Promise.all(files.map(function (f) {
+      return fetch(f + q, { cache: 'no-store' }).then(function (r) { return r.ok ? null : f + ': HTTP ' + r.status + (r.statusText ? ' ' + r.statusText : '') },
+        function (e) { return f + ': no response (' + (e && e.message || 'network error') + ')' });
+    })).then(function (res) {
+      var bad = res.filter(function (x) { return x }).join('; ');
+      code.textContent = 'Download failed: ' + (bad || 'every file downloads now, so it was a passing network error');
+      send('load-failed-file', { what: 'download', detail: (bad || 'all files fine on retry').slice(0, 200) });
+    });
+  }
+  window.mailrushLoad = {
+    fail: function (what, detail) {
+      if (done) return; done = true; clearTimeout(slow);
+      send('load-failed', { what: what, detail: String(detail).slice(0, 200), seconds: Math.round((Date.now() - t0) / 1000) });
+      var card = document.getElementById('loadFail'); if (!card) return;
+      var p = card.querySelector('p'), code = card.querySelector('code');
+      p.textContent = what === 'download' ? "A game file didn't download. Reloading may fix it."
+        : what === 'script error' ? "A game file downloaded, but this browser couldn't run it."
+        : "This browser doesn't support the kind of JavaScript the game needs (modules). An up-to-date browser can run it.";
+      var ver = card.querySelector('.ver'); ver.textContent = build() === 'dev' ? 'Version ? (working copy)' : 'Version ' + build();
+      if (build() === 'dev' && window.fetch) fetch('working-copy.json', { cache: 'no-store' }).then(function (r) { return r.json() })
+        .then(function (j) { ver.textContent = 'Version ' + j.commit + ' (working copy)' })['catch'](function () { });
+      code.textContent = what === 'old browser' ? '' : what === 'download' ? 'Download failed: checking which file…' : String(detail);
+      card.className = card.className.replace(/\boff\b/, '');
+      if (what === 'download') findFailed(code);
+    },
+    ok: function () { done = true; clearTimeout(slow) }
+  };
+  addEventListener('error', function (e) { // a game file that downloaded but couldn't be read (a parse error)
+    var f = e.filename || ''; if (done || f.indexOf(location.origin) !== 0 || !/\.js(\?|$)/.test(f)) return;
+    mailrushLoad.fail('script error', e.message + ' @ ' + f.split('/').pop().split('?')[0] + ':' + e.lineno);
+  });
+  var slow = setTimeout(function () { if (!done) send('load-slow', { what: 'still loading after 30 s', seconds: 30 }) }, 30000);
+})();
+</script>
+<script type="module" src="game.js?v=d3c500f" onerror="mailrushLoad.fail('download', 'a game file did not load')"></script>
+<script nomodule>mailrushLoad.fail('old browser', navigator.userAgent)</script>
 </body>
 </html>

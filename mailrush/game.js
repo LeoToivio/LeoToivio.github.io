@@ -1,7 +1,15 @@
-import * as THREE from './vendor/three.module.js?v=1809231';
-import * as CANNON from './vendor/cannon-es.js?v=1809231'; // physics, only for the game-over tumble
-import { CHAPTERS } from './diary.js?v=1809231'; // the dev diary's text
-import { track, report, app } from './telemetry.js?v=1809231'; // anonymous play stats and the crash log
+import * as THREE from './vendor/three.module.js?v=d3c500f';
+import * as CANNON from './vendor/cannon-es.js?v=d3c500f'; // physics, only for the game-over tumble
+import { CHAPTERS } from './diary.js?v=d3c500f'; // the dev diary's text
+import { track, report, app, crumb, setContext } from './telemetry.js?v=d3c500f'; // anonymous play stats and the crash log
+// The version is the commit it was published from (deploy/publish.sh stamps game.js?v=<commit>). The working copy isn't
+// stamped; it reads its last commit from working-copy.json. Shown in Settings and on the error cards.
+const VERSION = new URL(import.meta.url).searchParams.get('v');
+let versionText = VERSION ? 'Version ' + VERSION : 'Version ? (working copy)';
+if (!VERSION) fetch('working-copy.json', { cache: 'no-store' }).then(r => r.json()).then(j => {
+  versionText = `Version ${j.commit} (working copy)`; document.querySelectorAll('.ver').forEach(el => { if (el.textContent) el.textContent = versionText });
+}).catch(() => { });
+window.mailrushLoad?.ok(); // all the game's files are in (index.html watches for files that fail to load)
 
 // ---------- rules ----------
 const COL = { red: '#e5484d', blue: '#3b82f6' };
@@ -128,14 +136,25 @@ function makeRenderer() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   canvas.addEventListener('webglcontextlost', glLost); canvas.addEventListener('webglcontextrestored', glRestored);
+  gl.gpu = gpuName(); setContext('graphics', { gpu: gl.gpu, level: ['high', 'medium', 'low'][gfx], ratio: renderer.getPixelRatio(), webgl2: renderer.capabilities.isWebGL2, maxTexture: renderer.capabilities.maxTextureSize });
 }
+function gpuName() { // e.g. "Mali-G78", "Adreno (TM) 640", "Apple GPU"
+  try { const c = renderer.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); return String(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)).slice(0, 120) } catch { return '?' }
+}
+addEventListener('visibilitychange', () => crumb('page', document.visibilityState));
 try { makeRenderer() } catch (err) { // the browser won't give the page WebGL at all (often after a crash, in an in-app browser)
   report('webgl-dead', { at: 'start', message: String(err?.message || err).slice(0, 200), gfx });
-  noGraphics(); throw new Error('no WebGL'); // stops the game's script here; the card explains
+  noGraphics('start', err); throw new Error('no WebGL'); // stops the game's script here; the card explains
 }
-function noGraphics() {
-  const card = document.getElementById('glDead'); card.classList.remove('off');
-  if (app !== 'browser') card.querySelector('p').textContent = "Your phone took the game's graphics away. Messenger and other apps give games less room than your browser: tap ⋯ and open the link in your browser, or reload to try again here.";
+function noGraphics(at, err) { // at: 'start' (WebGL wouldn't start) or 'swap' (it stopped, and a restart failed)
+  const card = document.getElementById('glDead'), inApp = app !== 'browser';
+  card.querySelector('h2').textContent = at === 'start' ? "The graphics didn't start" : 'The graphics stopped';
+  card.querySelector('p').textContent = (at === 'start' ? "This browser wouldn't start WebGL, which the game uses to draw."
+    : "The game's graphics (WebGL) stopped, and restarting them failed.")
+    + (inApp ? ' In-app browsers, like the one in Messenger, can refuse WebGL after a crash: tap ⋯ and open the link in your browser.' : ' Reloading may fix it.');
+  card.querySelector('code').textContent = `WebGL ${at === 'start' ? 'start' : 'restart'} failed: ${String(err?.message || err || 'unknown error').slice(0, 160)}`;
+  card.querySelector('.ver').textContent = versionText;
+  card.classList.remove('off');
   document.getElementById('glReload').onclick = () => location.reload();
   const lower = document.getElementById('glLower'); lower.hidden = gfx >= 2;
   lower.onclick = () => { try { localStorage.setItem('mailrush.gfx', gfx + 1) } catch { } location.reload() };
@@ -144,7 +163,7 @@ function glLost(e) {
   e.preventDefault(); // lets the browser restore it
   if (gl.lost) return; gl.lost = true;
   report('webgl-lost', { state: game?.state, mode: game?.mode, seconds: Math.round(game?.time || 0), sorted: game?.sorted || 0, visible: document.visibilityState, swaps: gl.swaps,
-    gfx, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, canvas: `${canvas.width}x${canvas.height}` });
+    gfx, gpu: gl.gpu, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, canvas: `${canvas.width}x${canvas.height}` });
   clearTimeout(gl.timer); gl.timer = setTimeout(freshCanvas, 1500);
 }
 function glRestored() {
@@ -160,7 +179,7 @@ function freshCanvas() {
 function swapRenderer() { // a new canvas and renderer at the current quality (antialiasing can't change on a live one)
   renderer.setAnimationLoop(null); try { renderer.dispose() } catch { }
   const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; gl.swaps++;
-  try { makeRenderer() } catch (err) { report('webgl-dead', { at: 'swap', message: String(err?.message || err).slice(0, 200), gfx }); noGraphics(); return false }
+  try { makeRenderer() } catch (err) { report('webgl-dead', { at: 'swap', message: String(err?.message || err).slice(0, 200), gfx }); noGraphics('swap', err); return false }
   sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.setScalar(GFX[gfx].shadow);
   resize(); warmUp(); renderer.setAnimationLoop(frame); return true;
 }
@@ -551,10 +570,11 @@ function setDebug(open) { const was = dbg.open; dbg.open = open; dbg.panel.class
 
 // ---------- settings (for players): graphics quality ----------
 const set = { panel: $('settings'), open: false };
+$('setVer').textContent = versionText;
 function showGfx() { for (const b of set.panel.querySelectorAll('[data-gfx]')) b.classList.toggle('on', +b.dataset.gfx === gfx) }
 function openSettings(crashed = false) {
   if (dbg.open) setDebug(false);
-  $('setCrash').hidden = !crashed; set.open = true; showGfx(); set.panel.classList.remove('off');
+  crumb('settings', crashed ? 'open after crash' : 'open'); $('setCrash').hidden = !crashed; set.open = true; showGfx(); set.panel.classList.remove('off');
 }
 function closeSettings() { if (!set.open) return; set.open = false; set.panel.classList.add('off'); last = performance.now(); countdown() }
 $('setBtn').addEventListener('click', () => set.open ? closeSettings() : openSettings());
@@ -562,7 +582,7 @@ $('setClose').addEventListener('click', closeSettings);
 $('setDebug').addEventListener('click', () => { set.open = false; set.panel.classList.add('off'); setDebug(true) }); // straight over, the game stays paused
 for (const b of set.panel.querySelectorAll('[data-gfx]')) b.addEventListener('click', () => {
   const n = +b.dataset.gfx; if (n === gfx) return;
-  gfx = n; try { localStorage.setItem('mailrush.gfx', n) } catch { } track('graphics', { level: ['high', 'medium', 'low'][n] });
+  gfx = n; try { localStorage.setItem('mailrush.gfx', n) } catch { } track('graphics', { level: ['high', 'medium', 'low'][n] }); crumb('settings', 'graphics ' + ['high', 'medium', 'low'][n]);
   swapRenderer(); showGfx();
 });
 if (params.has('settings')) setTimeout(() => openSettings(params.get('settings') === 'crash'), 300); // test hook
@@ -575,6 +595,7 @@ $('dbgClose').addEventListener('click', () => setDebug(false));
 if (params.has('debug')) setDebug(true); // ?debug opens the panel on load
 
 function newGame(mode = 'endless') {
+  crumb('game', 'run start', { mode, graphics: gfx });
   for (const L of [...items, ...rack]) removeItem(L);
   items = []; rack = []; phys = null;
   game = { state: 'play', mode, sorted: 0, score: 0, combo: 0, lives: 3, time: 0, spawn: .8, endT: 0, introduced: {}, intro: mode === 'diary' ? diarySchedule() : INTRO };
@@ -583,12 +604,13 @@ function newGame(mode = 'endless') {
   if (mode === 'diary' && !diary.read.has(CHAPTERS[0].id)) openChapter(CHAPTERS[0]);
 }
 function dropNext() {
-  const L = rack.pop(); L.state = 'fall'; L.t = 0; L.y = L.mesh.position.y; items.push(L);
+  const L = rack.pop(); L.state = 'fall'; L.t = 0; L.y = L.mesh.position.y; items.push(L); crumb('item', `${L.kind} ${L.color}`);
   if (game.mode === 'diary' && !game.chapterWait) { const ch = CHAPTERS.find(c => c.kind === L.kind && !diary.read.has(c.id)); if (ch) game.chapterWait = { L, ch, t: 0 } } // a new object: its story once the player has dealt with it
   const N = makeRandom(); N.mesh.position.set(0, shelfY(0), 0); N.mesh.scale.setScalar(.01); rack.unshift(N);
 }
 function loseLife(reason, side, color) {
   if (tut.state) return; // the tutorial can't cost a stamp
+  crumb('swipe', reason);
   stats.lost++; game.cause = reason.replace('!', '').toLowerCase();
   game.combo = 0; if (!cfg.godmode) game.lives = Math.max(0, game.lives - 1); renderHud();
   pop(reason, '', popAt(side), color);
@@ -608,6 +630,7 @@ function beginEnding() {
   rack = [];
 }
 function endGame() {
+  crumb('game', 'game over', { score: game.score });
   game.state = 'over';
   track('run-end', { mode: game.mode === 'diary' ? 'story' : 'endless', score: game.score, seconds: Math.round(game.time), cause: game.cause || 'none', chapters: diary.read.size });
   if (game.score > best) { best = game.score; try { localStorage.setItem('mailrush.best', best) } catch { } }
@@ -676,7 +699,7 @@ function swipe(side) {
   game.combo++; game.sorted++; const pts = ((perfect ? 50 : 20) + (L.wrap || L.extra ? 20 : 0)) * mult(); game.score += pts;
   if (game.combo % 5 === 0) { ui.combo.classList.remove('bump'); void ui.combo.offsetWidth; ui.combo.classList.add('bump') }
   renderHud(); (perfect ? sfx.perfect : sfx.good)(); L.perfect = perfect;
-  const grade = perfect ? 'Perfect!' : 'Good';
+  const grade = perfect ? 'Perfect!' : 'Good'; crumb('swipe', `${grade} ${L.kind}`, { score: game.score });
   if (L.kind === 'parcel') { L.state = 'toPark'; pop(grade, 'Again ' + (side < 0 ? '←' : '→'), popAt(side), COL[L.color]) }
   else if (L.kind === 'pair') { split(L, box, perfect); pop(grade, 'Next ' + (SIDE[L.color] < 0 ? '←' : '→'), popAt(side), COL[box.color]) }
   else { L.state = 'fly'; pop(grade, '+' + pts, popAt(side), COL[L.color]) }
@@ -815,6 +838,7 @@ function showSlide(i) {
   $('dNext').classList.toggle('gone', !done); $('dMore').classList.toggle('gone', done);
 }
 function openChapter(c, reread) {
+  crumb('diary', 'open ' + c.id);
   diary.open = c; diary.reread = reread; diary.seenAll = c.slides.length < 2;
   const i = CHAPTERS.indexOf(c);
   $('dWhen').textContent = `Dev diary · ${i + 1} of ${CHAPTERS.length}` + (c.when ? ` · ${c.when}` : '');
@@ -829,6 +853,7 @@ function openChapter(c, reread) {
 }
 function closeChapter() {
   if (!diary.open) return;
+  crumb('diary', 'close ' + diary.open.id);
   if (game) diary.lastAt = game.time; // the next chapter without an object waits a little after this one
   const reread = diary.reread; diary.open = null; diary.el.classList.add('off'); last = performance.now();
   if (reread) $('chapList').classList.remove('off'); else countdown();
@@ -908,12 +933,14 @@ function tutGate(a, side) { // true lets an input through
 }
 const dirOf = s => s.a === 'swipe' ? (s.side < 0 ? 'left' : 'right') : s.a;
 function tutStart(L) {
+  crumb('tutorial', 'start ' + L.kind);
   // Input is blocked and nothing is shown while the player just watches it come down;
   // the hand appears once it lands on the perfect spot.
   Object.assign(tut, { item: L, kind: L.kind, state: 'watch', t: 0, step: 0, wrong: 0 });
   ui.hint.classList.add('off');
 }
 function tutEnd(done) {
+  crumb('tutorial', (done ? 'done ' : 'stopped ') + tut.kind);
   if (done) { track('tutorial', { kind: tut.kind, wrong: tut.wrong }); seen[tut.kind] = true; try { localStorage.setItem('mailrush.seen', JSON.stringify(seen)) } catch { } }
   Object.assign(tut, { state: null, item: null }); tut.gest.classList.add('off');
 }
@@ -1154,7 +1181,7 @@ function update(dt) {
       m.position.lerpVectors(L.from, to, e); m.rotation.z = L.rz * (1 - e); m.rotation.x = .08 + e * 1.2;
       if (L.right) m.scale.set(1 - e * .55, 1 - e * .5, 1 - e * .6);
       if (u >= 1) {
-        if (L.right) { L.box.pulse = 1; burst(L.box.slot, L.color, L.perfect || L.bonus ? 16 : 7); removeItem(L) }
+        if (L.right) { crumb('fx', 'into the mailbox, confetti'); L.box.pulse = 1; burst(L.box.slot, L.color, L.perfect || L.bonus ? 16 : 7); removeItem(L) }
         else { L.state = 'bounce'; L.t = 0; L.vx = -L.box.side * 3; L.vy = 4 }
       }
     } else if (L.state === 'slam') { // slapped junk: scrunches into a paper ball on the way down and drops off the bottom of the screen
@@ -1238,9 +1265,6 @@ function warmUp() {
   const mats = new Set(), seen = new Set();
   const walk = v => { if (!v || typeof v !== 'object' || seen.has(v) || v.isTexture || v.isObject3D) return; seen.add(v); if (v.isMaterial) mats.add(v); else Object.values(v).forEach(walk) };
   walk([MATS, confettiMat, goldMat, BURST_MAT, BALL_MATS, GLASS, SCROLL_MATS, featherMats, AD_MATS, zone]);
-  // see-through copies too: the bottle's cork and glass fade out as transparent clones; kept, so their shaders stay built
-  warmUp.see ??= [...mats].filter(m => !m.transparent && m.visible).map(m => Object.assign(m.clone(), { transparent: true }));
-  warmUp.see.forEach(m => mats.add(m));
   const geo = new THREE.PlaneGeometry(.01, .01), group = new THREE.Group();
   for (const m of mats) { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; group.add(o); if (m.map) renderer.initTexture(m.map) }
   scene.add(group); try { renderer.compile(scene, cam) } catch { } scene.remove(group); geo.dispose();
